@@ -1,0 +1,21 @@
+name: OpenAPI lint
+
+on:
+  push:
+    paths: ['IHWApp/api/openapi/**']
+  pull_request:
+    paths: ['IHWApp/api/openapi/**']
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Lint and bundle spec
+        working-directory: IHWApp/api/openapi
+        run: |
+          npx --yes @redocly/cli@latest lint v1/openapi.yaml --config redocly.yaml
+          npx --yes @redocly/cli@latest bundle v1/openapi.yaml --config redocly.yaml -o /tmp/openapi.bundled.yaml
