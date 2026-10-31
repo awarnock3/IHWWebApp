@@ -1,0 +1,45 @@
+openapi: 3.1.0
+info:
+  title: IHW Archive API
+  version: 1.0.0
+  summary: Read-only access to International Halley Watch archive metadata.
+  description: |
+    Programmatic access to observation metadata from the International Halley
+    Watch (IHW) archive (1985-1986 apparition of comet Halley, 9 scientific
+    disciplines).
+
+    **Conventions**
+
+    - All timestamps are UTC (ISO 8601).
+    - Distances are in astronomical units (AU); angles in degrees.
+    - The API is read-only.
+    - Metadata endpoints work from the database alone. Endpoints that read
+      archive files (`fits-header`, `pds-label`) return `503` when the archive
+      volume is not mounted.
+    - Spec-first: this document is the source of truth for the contract.
+  license:
+    name: TBD
+    identifier: CC0-1.0
+servers:
+  - url: /api/v1
+    description: Relative to the deployment host
+# Phase 1 is public and read-only; API keys arrive in a later phase.
+security: []
+tags:
+  - name: Observations
+    description: Cross-discipline observations (`idx_meta_common`) and their related data.
+paths:
+  /observations/:
+    $ref: paths/observations.yaml
+  /observations/{id}/:
+    $ref: paths/observation-detail.yaml
+  /observations/{id}/metadata/:
+    $ref: paths/observation-metadata.yaml
+  /observations/{id}/ephemeris/:
+    $ref: paths/observation-ephemeris.yaml
+  /observations/{id}/file/:
+    $ref: paths/observation-file.yaml
+  /observations/{id}/fits-header/:
+    $ref: paths/observation-fits-header.yaml
+  /observations/{id}/pds-label/:
+    $ref: paths/observation-pds-label.yaml

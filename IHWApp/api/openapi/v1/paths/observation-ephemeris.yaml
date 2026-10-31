@@ -1,0 +1,16 @@
+parameters:
+  - $ref: ../components/parameters/observationId.yaml
+get:
+  operationId: getObservationEphemeris
+  tags: [Observations]
+  summary: Get Halley ephemeris for the observation date
+  description: Matches `ihw_ephemeris` on the observation's UTC date for comet Halley.
+  responses:
+    "200":
+      description: Ephemeris entry.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/Ephemeris.yaml
+    "404":
+      $ref: ../components/responses/NotFound.yaml

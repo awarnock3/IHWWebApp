@@ -1,0 +1,45 @@
+type: object
+required: [date, comet, r, delta, ra, decl]
+description: Row of `ihw_ephemeris`.
+properties:
+  date: {type: string, format: date}
+  comet: {type: string, example: Halley}
+  hour:
+    type: [number, "null"]
+    description: Decimal hours UT.
+  jday:
+    type: [number, "null"]
+    description: Julian date.
+  ra:
+    type: [number, "null"]
+    description: Right ascension in degrees (J2000).
+  decl:
+    type: [number, "null"]
+    description: Declination in degrees (J2000).
+  delta:
+    type: [number, "null"]
+    description: Geocentric distance in AU.
+  deldot:
+    type: [number, "null"]
+    description: Geocentric radial velocity in km/s.
+  r:
+    type: [number, "null"]
+    description: Heliocentric distance in AU.
+  rdot:
+    type: [number, "null"]
+    description: Heliocentric radial velocity in km/s.
+  theta:
+    type: [number, "null"]
+    description: Solar elongation in degrees.
+  beta:
+    type: [number, "null"]
+    description: Solar latitude in degrees.
+  moon:
+    type: [number, "null"]
+    description: Lunar distance in degrees.
+  psang:
+    type: [number, "null"]
+    description: Position angle sun-comet in degrees.
+  psamv:
+    type: [number, "null"]
+    description: Position angle of comet velocity in degrees.

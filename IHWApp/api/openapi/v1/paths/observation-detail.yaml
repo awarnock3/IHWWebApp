@@ -1,0 +1,15 @@
+parameters:
+  - $ref: ../components/parameters/observationId.yaml
+get:
+  operationId: getObservation
+  tags: [Observations]
+  summary: Get one observation
+  responses:
+    "200":
+      description: The observation.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/Observation.yaml
+    "404":
+      $ref: ../components/responses/NotFound.yaml

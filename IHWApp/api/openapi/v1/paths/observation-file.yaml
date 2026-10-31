@@ -1,0 +1,18 @@
+parameters:
+  - $ref: ../components/parameters/observationId.yaml
+get:
+  operationId: getObservationFile
+  tags: [Observations]
+  summary: Get the archive file record
+  description: |
+    Returns the file record (`ihw_files`) for the observation. A file may be
+    shared by several observations. `404` if the observation has no file.
+  responses:
+    "200":
+      description: File record.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/ArchiveFile.yaml
+    "404":
+      $ref: ../components/responses/NotFound.yaml

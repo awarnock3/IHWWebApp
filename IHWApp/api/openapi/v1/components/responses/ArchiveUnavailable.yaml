@@ -1,0 +1,7 @@
+description: Archive files are not mounted on the server.
+content:
+  application/json:
+    schema:
+      $ref: ../schemas/Error.yaml
+    example:
+      error: {code: archive_unavailable, message: "Archive files are not available", status: 503}

@@ -1,0 +1,19 @@
+parameters:
+  - $ref: ../components/parameters/observationId.yaml
+get:
+  operationId: getObservationMetadata
+  tags: [Observations]
+  summary: Get discipline-specific metadata
+  description: |
+    Returns FITS-header-derived metadata from the `idx_meta_*` table that
+    matches the observation's subnet. Fields vary by table.
+    Returns `404` if the observation has no discipline-specific row.
+  responses:
+    "200":
+      description: Discipline-specific metadata.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/ObservationMetadata.yaml
+    "404":
+      $ref: ../components/responses/NotFound.yaml

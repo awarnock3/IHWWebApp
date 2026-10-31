@@ -1,0 +1,7 @@
+description: Resource not found.
+content:
+  application/json:
+    schema:
+      $ref: ../schemas/Error.yaml
+    example:
+      error: {code: not_found, message: "Observation with ID 999999 not found", status: 404}

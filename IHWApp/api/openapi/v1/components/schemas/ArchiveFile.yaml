@@ -1,0 +1,16 @@
+type: object
+required: [id, filename, type, arch_ver, filesize_bytes, digest, path, archive_available]
+description: Row of `ihw_files` plus resolved location.
+properties:
+  id: {type: integer, description: "`ihw_files.fileid`"}
+  filename: {type: string}
+  type: {type: string}
+  arch_ver: {type: string}
+  filesize_bytes: {type: integer, format: int64}
+  digest: {type: string, description: MD5 digest.}
+  path:
+    type: [string, "null"]
+    description: Archive-relative path (`dirpath/filename`); null if no path is recorded.
+  archive_available: {type: boolean, description: Whether archive files are mounted.}
+  has_fits_header: {type: [boolean, "null"], description: Null when the archive is unavailable.}
+  has_pds_label: {type: [boolean, "null"], description: Null when the archive is unavailable.}

@@ -1,0 +1,69 @@
+get:
+  operationId: listObservations
+  tags: [Observations]
+  summary: Search observations
+  description: |
+    Lists observations. Filters mirror the web search. By default only
+    observations with an associated archive file are returned (as in the web
+    UI); pass `has_file=false` to include those without one.
+  parameters:
+    - $ref: ../components/parameters/limit.yaml
+    - $ref: ../components/parameters/offset.yaml
+    - name: ordering
+      in: query
+      description: Sort field; prefix with `-` for descending.
+      schema:
+        type: string
+        enum: [date_obs, -date_obs, observer, -observer]
+        default: -date_obs
+    - name: start_date
+      in: query
+      description: Observations on or after this UTC date.
+      schema: {type: string, format: date}
+      example: "1985-12-01"
+    - name: end_date
+      in: query
+      description: Observations on or before this UTC date.
+      schema: {type: string, format: date}
+      example: "1986-01-15"
+    - name: network
+      in: query
+      description: Comma-separated network IDs (`ihw_network.id`).
+      style: form
+      explode: false
+      schema:
+        type: array
+        items: {type: integer, minimum: 1}
+      example: [1, 4]
+    - name: observer
+      in: query
+      description: Case-insensitive partial match on observer name.
+      schema: {type: string, maxLength: 64}
+      example: Smith
+    - name: min_solar_distance
+      in: query
+      description: Minimum heliocentric distance (AU) on the observation date.
+      schema: {type: number, minimum: 0}
+      example: 0.5
+    - name: max_solar_distance
+      in: query
+      description: Maximum heliocentric distance (AU) on the observation date.
+      schema: {type: number, minimum: 0}
+      example: 2.0
+    - name: file_type
+      in: query
+      description: Case-insensitive match on archive file type.
+      schema: {type: string, maxLength: 16}
+    - name: has_file
+      in: query
+      description: Restrict to observations with (true, default) or without (false) a file.
+      schema: {type: boolean, default: true}
+  responses:
+    "200":
+      description: A page of observations.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/ObservationPage.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml

@@ -1,0 +1,8 @@
+extends:
+  - recommended
+rules:
+  # License is not yet decided (see API_DESIGN.md open questions)
+  info-license: off
+  no-server-example.com: off
+  # Django URLs end in a slash (APPEND_SLASH)
+  no-path-trailing-slash: off

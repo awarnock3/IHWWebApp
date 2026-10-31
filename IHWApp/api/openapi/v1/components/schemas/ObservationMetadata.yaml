@@ -1,0 +1,12 @@
+type: object
+required: [observation_id, table, fields]
+properties:
+  observation_id: {type: integer}
+  table: {type: string, example: idx_meta_amvis}
+  fields:
+    type: object
+    description: |
+      Column values of the discipline table, excluding `id` and
+      `meta_common_id`. Keys are database column names and vary per table.
+    additionalProperties:
+      type: [string, number, boolean, "null"]

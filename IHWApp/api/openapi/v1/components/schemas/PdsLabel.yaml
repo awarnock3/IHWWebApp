@@ -1,0 +1,7 @@
+type: object
+required: [observation_id, file, total_lines, text]
+properties:
+  observation_id: {type: integer}
+  file: {type: string, example: amv03239.lbl}
+  total_lines: {type: integer}
+  text: {type: string, description: Raw label text.}

@@ -1,0 +1,20 @@
+type: object
+required: [observation_id, file, total_cards, cards, summary]
+properties:
+  observation_id: {type: integer}
+  file: {type: string, example: amv03239.fit}
+  total_cards: {type: integer}
+  cards:
+    type: array
+    description: Cards with trailing spaces removed, in file order, up to and including `END`.
+    items:
+      type: object
+      required: [line_num, text]
+      properties:
+        line_num: {type: integer, minimum: 1}
+        text: {type: string, maxLength: 80}
+  summary:
+    type: object
+    description: Key/value pairs of selected header keywords.
+    additionalProperties:
+      type: string

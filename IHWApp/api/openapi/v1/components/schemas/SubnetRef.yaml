@@ -1,0 +1,6 @@
+type: object
+required: [code, name]
+description: IHW subnet (subdiscipline), from `ihw_subnet`.
+properties:
+  code: {type: string, description: "`ihw_subnet.subnet`"}
+  name: {type: [string, "null"]}

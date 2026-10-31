@@ -1,0 +1,7 @@
+description: Invalid query parameter value.
+content:
+  application/json:
+    schema:
+      $ref: ../schemas/Error.yaml
+    example:
+      error: {code: invalid_parameter, message: "end_date must be on or after start_date", status: 400}

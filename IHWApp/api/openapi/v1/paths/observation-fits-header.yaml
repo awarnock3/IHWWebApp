@@ -1,0 +1,25 @@
+parameters:
+  - $ref: ../components/parameters/observationId.yaml
+get:
+  operationId: getObservationFitsHeader
+  tags: [Observations]
+  summary: Get the FITS header
+  description: |
+    Reads the `.fit`, `.fits` or `.hdr` file next to the data file.
+    Content-negotiated: `application/json` (default) or `text/plain`
+    (raw 80-character cards).
+  responses:
+    "200":
+      description: FITS header.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/FitsHeader.yaml
+        text/plain:
+          schema:
+            type: string
+            description: Raw FITS cards, one 80-character card per line.
+    "404":
+      $ref: ../components/responses/NotFound.yaml
+    "503":
+      $ref: ../components/responses/ArchiveUnavailable.yaml

@@ -1,0 +1,12 @@
+type: object
+required: [error]
+properties:
+  error:
+    type: object
+    required: [code, message, status]
+    properties:
+      code:
+        type: string
+        enum: [invalid_parameter, not_found, archive_unavailable, internal_error]
+      message: {type: string}
+      status: {type: integer}

@@ -1,0 +1,7 @@
+type: object
+required: [id, code, name]
+description: IHW network (discipline), from `ihw_network`.
+properties:
+  id: {type: integer, description: "`ihw_network.id`"}
+  code: {type: string, description: "`ihw_network.discipline` short code"}
+  name: {type: string}

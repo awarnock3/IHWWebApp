@@ -1,0 +1,11 @@
+allOf:
+  - $ref: ObservationSummary.yaml
+  - type: object
+    required: [note, linenum, ephemeris]
+    properties:
+      note: {type: [string, "null"]}
+      linenum: {type: integer, description: Line number within the source index file.}
+      ephemeris:
+        oneOf:
+          - $ref: Ephemeris.yaml
+          - type: "null"

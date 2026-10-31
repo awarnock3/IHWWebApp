@@ -1,0 +1,6 @@
+name: id
+in: path
+required: true
+description: Observation ID (`idx_meta_common.id`).
+schema: {type: integer, minimum: 1}
+example: 324005

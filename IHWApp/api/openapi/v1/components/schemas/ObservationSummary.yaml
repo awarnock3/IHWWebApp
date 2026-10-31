@@ -1,0 +1,21 @@
+type: object
+required: [id, date_obs, network, subnet, observer, syscode, object, net_num, file_id, file_type, solar_distance]
+properties:
+  id: {type: integer, example: 324005}
+  date_obs: {type: string, format: date-time, example: "1985-12-07T03:15:00Z"}
+  network:
+    $ref: NetworkRef.yaml
+  subnet:
+    oneOf:
+      - $ref: SubnetRef.yaml
+      - type: "null"
+    description: Derived from the observation's file; null if there is no file.
+  observer: {type: string}
+  syscode: {type: string, description: IHW system code from the FITS `SYSTEM` keyword.}
+  object: {type: string}
+  net_num: {type: integer, description: Discipline-specific observation identifier.}
+  file_id: {type: [integer, "null"], description: "`ihw_files.fileid`; null if no file."}
+  file_type: {type: [string, "null"]}
+  solar_distance:
+    type: [number, "null"]
+    description: Heliocentric distance in AU from the ephemeris for the observation date.
