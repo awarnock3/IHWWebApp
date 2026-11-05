@@ -8,6 +8,9 @@ info:
     Watch (IHW) archive (1985-1986 apparition of comet Halley, 9 scientific
     disciplines).
 
+    Only observations with an associated archive file are exposed; observations
+    with a null `idxfileid` are excluded from listings and are not found by ID.
+
     **Conventions**
 
     - All timestamps are UTC (ISO 8601).
@@ -18,8 +21,8 @@ info:
       volume is not mounted.
     - Spec-first: this document is the source of truth for the contract.
   license:
-    name: TBD
-    identifier: CC0-1.0
+    name: MIT License
+    identifier: MIT
 servers:
   - url: /api/v1
     description: Relative to the deployment host

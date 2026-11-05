@@ -3,9 +3,8 @@ get:
   tags: [Observations]
   summary: Search observations
   description: |
-    Lists observations. Filters mirror the web search. By default only
-    observations with an associated archive file are returned (as in the web
-    UI); pass `has_file=false` to include those without one.
+    Lists observations with an associated archive file. File-less observations
+    are not exposed by the API.
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
@@ -54,10 +53,6 @@ get:
       in: query
       description: Case-insensitive match on archive file type.
       schema: {type: string, maxLength: 16}
-    - name: has_file
-      in: query
-      description: Restrict to observations with (true, default) or without (false) a file.
-      schema: {type: boolean, default: true}
   responses:
     "200":
       description: A page of observations.

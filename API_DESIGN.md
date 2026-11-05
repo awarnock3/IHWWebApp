@@ -29,13 +29,12 @@ The JSON examples in the endpoint sections below were drafted before checking `c
 | `has_metadata`, `files_count`, `links{}` | Not stored | Omitted; HATEOAS `links` dropped from MVP |
 | `fields`/`expand` params | Not needed for MVP | Deferred to Phase 2 |
 | Rate-limit error `403` | Should be `429` | Added when throttling lands (Phase 3) |
-| Default: all observations | Web search excludes `idxfileid IS NULL` | `has_file` defaults to `true` for parity |
+| Observations without files | Web search excludes `idxfileid IS NULL` | All observation endpoints exclude them; there is no override parameter |
 
 ### Open questions for the owner
 
-1. License for the API/data (`info.license` is a placeholder).
+1. API/data license: MIT (selected by the owner).
 2. Network `code` values: the real `ihw_network.discipline` strings could not be read (DB not accessible during Phase 0); examples use IDs only.
-3. Should `has_file=false` rows be reachable at all, or always hidden as in the web UI?
 
 
 This API is **spec-first**. The OpenAPI 3.1 document is written and reviewed before the views, and the implementation must conform to it. Every endpoint, parameter, schema, and error in this document is defined in the spec; the prose below is the human-readable description of that contract.
@@ -130,7 +129,7 @@ GET /api/v1/observations/
 | `min_distance` | float | Minimum solar distance (AU) | `0.5` |
 | `max_distance` | float | Maximum solar distance (AU) | `2.0` |
 | `has_metadata` | boolean | Only observations with metadata | `true` |
-| `has_files` | boolean | Only observations with files | `true` |
+| (none) | — | All observation endpoints require an associated archive file | — |
 
 **Example Request:**
 

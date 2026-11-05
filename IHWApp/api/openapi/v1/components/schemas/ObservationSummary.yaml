@@ -6,16 +6,14 @@ properties:
   network:
     $ref: NetworkRef.yaml
   subnet:
-    oneOf:
-      - $ref: SubnetRef.yaml
-      - type: "null"
-    description: Derived from the observation's file; null if there is no file.
+    $ref: SubnetRef.yaml
+    description: Derived from the observation's associated file.
   observer: {type: string}
   syscode: {type: string, description: IHW system code from the FITS `SYSTEM` keyword.}
   object: {type: string}
   net_num: {type: integer, description: Discipline-specific observation identifier.}
-  file_id: {type: [integer, "null"], description: "`ihw_files.fileid`; null if no file."}
-  file_type: {type: [string, "null"]}
+  file_id: {type: integer, description: "`ihw_files.fileid`."}
+  file_type: {type: string}
   solar_distance:
     type: [number, "null"]
     description: Heliocentric distance in AU from the ephemeris for the observation date.
