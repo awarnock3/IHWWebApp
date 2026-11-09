@@ -1,0 +1,1357 @@
+openapi: 3.1.0
+info:
+  title: IHW Archive API
+  version: 1.0.0
+  summary: Read-only access to International Halley Watch archive metadata.
+  description: |
+    Programmatic access to observation metadata from the International Halley
+    Watch (IHW) archive (1985-1986 apparition of comet Halley, 9 scientific
+    disciplines).
+
+    Only observations with an associated archive file are exposed; observations
+    with a null `idxfileid` are excluded from listings and are not found by ID.
+    Observation counts in network, observer, and statistics responses use this
+    same file-backed observation set.
+
+    **Conventions**
+
+    - All timestamps are UTC (ISO 8601).
+    - Distances are in astronomical units (AU); angles in degrees.
+    - The API is read-only.
+    - Metadata endpoints work from the database alone. Endpoints that read
+      archive files (`fits-header`, `pds-label`) return `503` when the archive
+      volume is not mounted.
+    - Spec-first: this document is the source of truth for the contract.
+  license:
+    name: MIT License
+    identifier: MIT
+servers:
+  - url: /api/v1
+    description: Relative to the deployment host
+security: []
+tags:
+  - name: Observations
+    description: Cross-discipline observations (`idx_meta_common`) and their related data.
+  - name: Networks
+    description: IHW networks and subnets.
+  - name: Observatories
+    description: Observatory codes and locations.
+  - name: Observers
+    description: Aggregated observer records.
+  - name: Ephemeris
+    description: Comet ephemeris data.
+  - name: Statistics
+    description: Archive-wide and grouped counts.
+paths:
+  /observations/:
+    get:
+      operationId: listObservations
+      x-implementation-phase: 1
+      tags:
+        - Observations
+      summary: Search observations
+      description: |
+        Lists observations with an associated archive file. File-less observations
+        are not exposed by the API.
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/fields'
+        - $ref: '#/components/parameters/expand'
+        - name: ordering
+          in: query
+          description: Sort field; prefix with `-` for descending.
+          schema:
+            type: string
+            enum:
+              - date_obs
+              - -date_obs
+              - observer
+              - -observer
+            default: -date_obs
+        - name: start_date
+          in: query
+          description: Observations on or after this UTC date.
+          schema:
+            type: string
+            format: date
+          example: '1985-12-01'
+        - name: end_date
+          in: query
+          description: Observations on or before this UTC date.
+          schema:
+            type: string
+            format: date
+          example: '1986-01-15'
+        - name: network
+          in: query
+          description: Comma-separated network IDs (`ihw_network.id`). Combined with `subnet` using AND.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: integer
+              minimum: 1
+          example:
+            - 1
+            - 4
+        - name: subnet
+          in: query
+          description: Exact subnet code (`ihw_subnet.subnet`). Combined with `network` using AND.
+          schema:
+            type: string
+            maxLength: 16
+          example: AMV
+        - name: observer
+          in: query
+          description: Case-insensitive partial match on observer name.
+          schema:
+            type: string
+            maxLength: 64
+          example: Smith
+        - name: min_solar_distance
+          in: query
+          description: Minimum heliocentric distance (AU) on the observation date.
+          schema:
+            type: number
+            minimum: 0
+          example: 0.5
+        - name: max_solar_distance
+          in: query
+          description: Maximum heliocentric distance (AU) on the observation date.
+          schema:
+            type: number
+            minimum: 0
+          example: 2
+        - name: file_type
+          in: query
+          description: Case-insensitive match on archive file type.
+          schema:
+            type: string
+            maxLength: 16
+      responses:
+        '200':
+          description: A page of observations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObservationPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /observations/{id}/:
+    parameters:
+      - $ref: '#/components/parameters/observationId'
+      - $ref: '#/components/parameters/fields'
+      - $ref: '#/components/parameters/expand'
+    get:
+      operationId: getObservation
+      x-implementation-phase: 1
+      tags:
+        - Observations
+      summary: Get one observation
+      description: Only observations with an associated archive file are exposed; otherwise returns `404`.
+      responses:
+        '200':
+          description: The observation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Observation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /observations/{id}/metadata/:
+    parameters:
+      - $ref: '#/components/parameters/observationId'
+    get:
+      operationId: getObservationMetadata
+      x-implementation-phase: 1
+      tags:
+        - Observations
+      summary: Get discipline-specific metadata
+      description: |
+        Returns FITS-header-derived metadata from the `idx_meta_*` table that
+        matches the observation's subnet. Fields vary by table.
+        Returns `404` if the observation has no discipline-specific row.
+      responses:
+        '200':
+          description: Discipline-specific metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObservationMetadata'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /observations/{id}/ephemeris/:
+    parameters:
+      - $ref: '#/components/parameters/observationId'
+    get:
+      operationId: getObservationEphemeris
+      x-implementation-phase: 1
+      tags:
+        - Observations
+      summary: Get Halley ephemeris for the observation date
+      description: Matches `ihw_ephemeris` on the observation's UTC date for comet Halley.
+      responses:
+        '200':
+          description: Ephemeris entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ephemeris'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /observations/{id}/file/:
+    parameters:
+      - $ref: '#/components/parameters/observationId'
+    get:
+      operationId: getObservationFile
+      x-implementation-phase: 1
+      tags:
+        - Observations
+      summary: Get the archive file record
+      description: |
+        Returns the file record (`ihw_files`) for the observation. A file may be
+        shared by several observations. `404` if the observation has no file.
+      responses:
+        '200':
+          description: File record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArchiveFile'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /observations/{id}/fits-header/:
+    parameters:
+      - $ref: '#/components/parameters/observationId'
+    get:
+      operationId: getObservationFitsHeader
+      x-implementation-phase: 2
+      tags:
+        - Observations
+      summary: Get the FITS header
+      description: |
+        Reads the `.fit`, `.fits` or `.hdr` file next to the data file.
+        Content-negotiated: `application/json` (default) or `text/plain`
+        (raw 80-character cards).
+      responses:
+        '200':
+          description: FITS header.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FitsHeader'
+            text/plain:
+              schema:
+                type: string
+                description: Raw FITS cards, one 80-character card per line.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ArchiveUnavailable'
+  /observations/{id}/pds-label/:
+    parameters:
+      - $ref: '#/components/parameters/observationId'
+    get:
+      operationId: getObservationPdsLabel
+      x-implementation-phase: 2
+      tags:
+        - Observations
+      summary: Get the PDS label
+      description: |
+        Reads the `.lbl` file next to the data file. Content-negotiated:
+        `application/json` (default) or `text/plain`.
+      responses:
+        '200':
+          description: PDS label.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdsLabel'
+            text/plain:
+              schema:
+                type: string
+                description: Raw PDS label text.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ArchiveUnavailable'
+  /networks/:
+    get:
+      operationId: listNetworks
+      x-implementation-phase: 2
+      tags:
+        - Networks
+      summary: List networks
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/fields'
+      responses:
+        '200':
+          description: A page of networks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetworkPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /subnets/:
+    get:
+      operationId: listSubnets
+      x-implementation-phase: 2
+      tags:
+        - Networks
+      summary: List subnets
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/fields'
+        - name: network
+          in: query
+          description: Filter by parent network ID (`ihw_network.id`).
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: A page of subnets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubnetPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /observatories/:
+    get:
+      operationId: listObservatories
+      x-implementation-phase: 2
+      tags:
+        - Observatories
+      summary: Search observatories
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/fields'
+        - name: search
+          in: query
+          description: Case-insensitive partial match on system code, observatory, location, or instrument.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of observatory codes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObservatoryPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /observatories/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Observatory row ID (`apx_ihw_obscodes.id`).
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      operationId: getObservatory
+      x-implementation-phase: 2
+      tags:
+        - Observatories
+      summary: Get one observatory code
+      responses:
+        '200':
+          description: Observatory code and location.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Observatory'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /observers/:
+    get:
+      operationId: listObservers
+      x-implementation-phase: 2
+      tags:
+        - Observers
+      summary: Search aggregated observer records
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/fields'
+        - name: search
+          in: query
+          description: Case-insensitive partial match on observer name.
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        '200':
+          description: A page of observer summaries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObserverPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /ephemeris/:
+    get:
+      operationId: listEphemeris
+      x-implementation-phase: 2
+      tags:
+        - Ephemeris
+      summary: Query ephemeris by date range
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/fields'
+        - name: start_date
+          in: query
+          description: Include entries on or after this UTC date.
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          description: Include entries on or before this UTC date.
+          schema:
+            type: string
+            format: date
+        - name: comet
+          in: query
+          description: Filter by comet name; defaults to Halley.
+          schema:
+            type: string
+            enum:
+              - Halley
+              - Crommelin
+              - GZ
+            default: Halley
+      responses:
+        '200':
+          description: A page of ephemeris rows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EphemerisPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /ephemeris/{date}/:
+    parameters:
+      - name: date
+        in: path
+        required: true
+        description: UTC calendar date.
+        schema:
+          type: string
+          format: date
+    get:
+      operationId: getEphemerisByDate
+      x-implementation-phase: 2
+      tags:
+        - Ephemeris
+      summary: Get ephemeris for one date
+      responses:
+        '200':
+          description: Matching ephemeris rows for the date.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Ephemeris'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /stats/summary/:
+    get:
+      operationId: getStatsSummary
+      x-implementation-phase: 2
+      tags:
+        - Statistics
+      summary: Get archive summary statistics
+      responses:
+        '200':
+          description: Aggregate archive counts and observation date range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /stats/by-network/:
+    get:
+      operationId: getStatsByNetwork
+      x-implementation-phase: 2
+      tags:
+        - Statistics
+      summary: Get statistics grouped by network
+      responses:
+        '200':
+          description: Observation, file, and observer counts grouped by network.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsByNetwork'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /stats/by-date/:
+    get:
+      operationId: getStatsByDate
+      x-implementation-phase: 2
+      tags:
+        - Statistics
+      summary: Get observation counts over time
+      parameters:
+        - name: interval
+          in: query
+          description: Calendar grouping interval.
+          schema:
+            type: string
+            enum:
+              - day
+              - week
+              - month
+            default: month
+        - name: start_date
+          in: query
+          description: Optional first UTC date to include.
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          description: Optional last UTC date to include.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Observation counts grouped by calendar interval.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsByDate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+components:
+  parameters:
+    limit:
+      name: limit
+      in: query
+      description: Results per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    offset:
+      name: offset
+      in: query
+      description: Number of results to skip.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    fields:
+      name: fields
+      in: query
+      x-implementation-phase: 2
+      description: |
+        Comma-separated top-level response property names to include. Names must be
+        properties of the operation's item schema. If omitted, all default fields
+        are returned. `id` remains in the result when the item schema defines it.
+        The pagination envelope is unchanged. Unknown names return 400.
+      schema:
+        type: string
+        minLength: 1
+      example: id,observer,date_obs
+    expand:
+      name: expand
+      in: query
+      x-implementation-phase: 2
+      description: |
+        Comma-separated observation relations to include in each result. Supported
+        values are `metadata`, `ephemeris`, and `file`. An expanded relation with no
+        corresponding metadata or ephemeris row is returned as null; file is always
+        present for an observation exposed by this API. When combined with `fields`,
+        the projection controls which expanded relation properties are returned.
+        Unknown values return 400.
+      schema:
+        type: array
+        items:
+          type: string
+          enum:
+            - metadata
+            - ephemeris
+            - file
+      style: form
+      explode: false
+      example:
+        - metadata
+        - ephemeris
+    observationId:
+      name: id
+      in: path
+      required: true
+      description: Observation ID (`idx_meta_common.id`).
+      schema:
+        type: integer
+        minimum: 1
+      example: 324005
+  schemas:
+    NetworkRef:
+      type: object
+      required:
+        - id
+        - code
+        - name
+      description: IHW network (discipline), from `ihw_network`.
+      properties:
+        id:
+          type: integer
+          description: '`ihw_network.id`'
+        code:
+          type: string
+          description: '`ihw_network.discipline` short code'
+        name:
+          type: string
+    SubnetRef:
+      type: object
+      required:
+        - code
+        - name
+      description: IHW subnet (subdiscipline), from `ihw_subnet`.
+      properties:
+        code:
+          type: string
+          description: '`ihw_subnet.subnet`'
+        name:
+          type:
+            - string
+            - 'null'
+    ObservationMetadata:
+      type: object
+      required:
+        - observation_id
+        - table
+        - fields
+      properties:
+        observation_id:
+          type: integer
+        table:
+          type: string
+          example: idx_meta_amvis
+        fields:
+          type: object
+          description: |
+            Column values of the discipline table, excluding `id` and
+            `meta_common_id`. Keys are database column names and vary per table.
+          additionalProperties:
+            type:
+              - string
+              - number
+              - boolean
+              - 'null'
+    Ephemeris:
+      type: object
+      description: Row of `ihw_ephemeris`.
+      properties:
+        date:
+          type: string
+          format: date
+        comet:
+          type: string
+          example: Halley
+        hour:
+          type:
+            - number
+            - 'null'
+          description: Decimal hours UT.
+        jday:
+          type:
+            - number
+            - 'null'
+          description: Julian date.
+        ra:
+          type:
+            - number
+            - 'null'
+          description: Right ascension in degrees (J2000).
+        decl:
+          type:
+            - number
+            - 'null'
+          description: Declination in degrees (J2000).
+        delta:
+          type:
+            - number
+            - 'null'
+          description: Geocentric distance in AU.
+        deldot:
+          type:
+            - number
+            - 'null'
+          description: Geocentric radial velocity in km/s.
+        r:
+          type:
+            - number
+            - 'null'
+          description: Heliocentric distance in AU.
+        rdot:
+          type:
+            - number
+            - 'null'
+          description: Heliocentric radial velocity in km/s.
+        theta:
+          type:
+            - number
+            - 'null'
+          description: Solar elongation in degrees.
+        beta:
+          type:
+            - number
+            - 'null'
+          description: Solar latitude in degrees.
+        moon:
+          type:
+            - number
+            - 'null'
+          description: Lunar distance in degrees.
+        psang:
+          type:
+            - number
+            - 'null'
+          description: Position angle sun-comet in degrees.
+        psamv:
+          type:
+            - number
+            - 'null'
+          description: Position angle of comet velocity in degrees.
+    ArchiveFile:
+      type: object
+      required:
+        - id
+        - filename
+        - type
+        - arch_ver
+        - filesize_bytes
+        - digest
+        - path
+        - archive_available
+      description: Row of `ihw_files` plus resolved location.
+      properties:
+        id:
+          type: integer
+          description: '`ihw_files.fileid`'
+        filename:
+          type: string
+        type:
+          type: string
+        arch_ver:
+          type: string
+        filesize_bytes:
+          type: integer
+          format: int64
+        digest:
+          type: string
+          description: MD5 digest.
+        path:
+          type:
+            - string
+            - 'null'
+          description: Archive-relative path (`dirpath/filename`); null if no path is recorded.
+        archive_available:
+          type: boolean
+          description: Whether archive files are mounted.
+        has_fits_header:
+          type:
+            - boolean
+            - 'null'
+          description: Null when the archive is unavailable.
+        has_pds_label:
+          type:
+            - boolean
+            - 'null'
+          description: Null when the archive is unavailable.
+    ObservationSummary:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          example: 324005
+        date_obs:
+          type: string
+          format: date-time
+          example: '1985-12-07T03:15:00Z'
+        network:
+          $ref: '#/components/schemas/NetworkRef'
+        subnet:
+          $ref: '#/components/schemas/SubnetRef'
+          description: Derived from the observation's associated file.
+        observer:
+          type: string
+        syscode:
+          type: string
+          description: IHW system code from the FITS `SYSTEM` keyword.
+        object:
+          type: string
+        net_num:
+          type: integer
+          description: Discipline-specific observation identifier.
+        file_id:
+          type: integer
+          description: '`ihw_files.fileid`.'
+        file_type:
+          type: string
+        solar_distance:
+          type:
+            - number
+            - 'null'
+          description: Heliocentric distance in AU from the ephemeris for the observation date.
+        metadata:
+          oneOf:
+            - $ref: '#/components/schemas/ObservationMetadata'
+            - type: 'null'
+          description: Included when requested with `expand=metadata`.
+        ephemeris:
+          oneOf:
+            - $ref: '#/components/schemas/Ephemeris'
+            - type: 'null'
+          description: Included when requested with `expand=ephemeris`.
+        file:
+          $ref: '#/components/schemas/ArchiveFile'
+          description: Included when requested with `expand=file`.
+    ObservationPage:
+      type: object
+      required:
+        - count
+        - next
+        - previous
+        - results
+      properties:
+        count:
+          type: integer
+        next:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        previous:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ObservationSummary'
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+            - status
+          properties:
+            code:
+              type: string
+              enum:
+                - invalid_parameter
+                - not_found
+                - archive_unavailable
+                - internal_error
+            message:
+              type: string
+            status:
+              type: integer
+    Observation:
+      allOf:
+        - $ref: '#/components/schemas/ObservationSummary'
+        - type: object
+          properties:
+            note:
+              type:
+                - string
+                - 'null'
+            linenum:
+              type: integer
+              description: Line number within the source index file.
+    FitsHeader:
+      type: object
+      required:
+        - observation_id
+        - file
+        - total_cards
+        - cards
+        - summary
+      properties:
+        observation_id:
+          type: integer
+        file:
+          type: string
+          example: amv03239.fit
+        total_cards:
+          type: integer
+        cards:
+          type: array
+          description: Cards with trailing spaces removed, in file order, up to and including `END`.
+          items:
+            type: object
+            required:
+              - line_num
+              - text
+            properties:
+              line_num:
+                type: integer
+                minimum: 1
+              text:
+                type: string
+                maxLength: 80
+        summary:
+          type: object
+          description: Key/value pairs of selected header keywords.
+          additionalProperties:
+            type: string
+    PdsLabel:
+      type: object
+      required:
+        - observation_id
+        - file
+        - total_lines
+        - text
+      properties:
+        observation_id:
+          type: integer
+        file:
+          type: string
+          example: amv03239.lbl
+        total_lines:
+          type: integer
+        text:
+          type: string
+          description: Raw label text.
+    Network:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          description: '`ihw_network.id`'
+        code:
+          type: string
+          description: '`ihw_network.discipline`'
+        name:
+          type: string
+        subnet_count:
+          type: integer
+          minimum: 0
+        observation_count:
+          type: integer
+          minimum: 0
+          description: Count of observations with associated archive files.
+    NetworkPage:
+      type: object
+      required:
+        - count
+        - next
+        - previous
+        - results
+      properties:
+        count:
+          type: integer
+        next:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        previous:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Network'
+    Subnet:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          description: '`ihw_subnet.id`'
+        code:
+          type: string
+          description: '`ihw_subnet.subnet`'
+        name:
+          type:
+            - string
+            - 'null'
+          description: '`ihw_subnet.subnet_name`'
+        network:
+          $ref: '#/components/schemas/NetworkRef'
+        observation_count:
+          type: integer
+          minimum: 0
+          description: Count of observations with associated archive files.
+        has_metadata_table:
+          type: boolean
+        metadata_table:
+          type:
+            - string
+            - 'null'
+          description: Matching discipline metadata table, if one is mapped.
+    SubnetPage:
+      type: object
+      required:
+        - count
+        - next
+        - previous
+        - results
+      properties:
+        count:
+          type: integer
+        next:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        previous:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Subnet'
+    Observatory:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          description: '`apx_ihw_obscodes.id`'
+        system:
+          type: string
+          description: IHW system/observatory code.
+        observatory:
+          type: string
+        location:
+          type:
+            - string
+            - 'null'
+        instrument:
+          type:
+            - string
+            - 'null'
+        longitude:
+          type:
+            - number
+            - 'null'
+          description: '`lon`, degrees.'
+        latitude:
+          type:
+            - number
+            - 'null'
+          description: '`lat`, degrees.'
+        subdiscipline:
+          type:
+            - integer
+            - 'null'
+          description: '`ihw_subnet.id`.'
+        telescope:
+          type:
+            - string
+            - 'null'
+        aperture:
+          type:
+            - number
+            - 'null'
+    ObservatoryPage:
+      type: object
+      required:
+        - count
+        - next
+        - previous
+        - results
+      properties:
+        count:
+          type: integer
+        next:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        previous:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Observatory'
+    Observer:
+      type: object
+      properties:
+        name:
+          type: string
+        observation_count:
+          type: integer
+          minimum: 0
+          description: Count of observations with associated archive files.
+        networks:
+          type: array
+          items:
+            $ref: '#/components/schemas/NetworkRef'
+        date_range:
+          type: object
+          required:
+            - first
+            - last
+          properties:
+            first:
+              type:
+                - string
+                - 'null'
+              format: date
+            last:
+              type:
+                - string
+                - 'null'
+              format: date
+    ObserverPage:
+      type: object
+      required:
+        - count
+        - next
+        - previous
+        - results
+      properties:
+        count:
+          type: integer
+        next:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        previous:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Observer'
+    EphemerisPage:
+      type: object
+      required:
+        - count
+        - next
+        - previous
+        - results
+      properties:
+        count:
+          type: integer
+        next:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        previous:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ephemeris'
+    StatsSummary:
+      type: object
+      required:
+        - total_observations
+        - total_files
+        - networks
+        - subnets
+        - observers
+        - observatories
+        - date_range
+        - observations_by_network
+      properties:
+        total_observations:
+          type: integer
+          minimum: 0
+          description: Count of observations with associated archive files.
+        total_files:
+          type: integer
+          minimum: 0
+        networks:
+          type: integer
+          minimum: 0
+        subnets:
+          type: integer
+          minimum: 0
+        observers:
+          type: integer
+          minimum: 0
+        observatories:
+          type: integer
+          minimum: 0
+        date_range:
+          type: object
+          required:
+            - first
+            - last
+          properties:
+            first:
+              type:
+                - string
+                - 'null'
+              format: date
+            last:
+              type:
+                - string
+                - 'null'
+              format: date
+        perihelion_date:
+          type:
+            - string
+            - 'null'
+          format: date
+        peak_observation_date:
+          type:
+            - string
+            - 'null'
+          format: date
+        observations_by_network:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+    StatsByNetwork:
+      type: object
+      required:
+        - networks
+      properties:
+        networks:
+          type: array
+          items:
+            type: object
+            required:
+              - network
+              - observation_count
+              - file_count
+              - observer_count
+              - date_range
+            properties:
+              network:
+                $ref: '#/components/schemas/NetworkRef'
+              observation_count:
+                type: integer
+                minimum: 0
+                description: Count of observations with associated archive files.
+              file_count:
+                type: integer
+                minimum: 0
+              observer_count:
+                type: integer
+                minimum: 0
+              date_range:
+                type: object
+                required:
+                  - first
+                  - last
+                properties:
+                  first:
+                    type:
+                      - string
+                      - 'null'
+                    format: date
+                  last:
+                    type:
+                      - string
+                      - 'null'
+                    format: date
+    StatsByDate:
+      type: object
+      required:
+        - interval
+        - data
+      properties:
+        interval:
+          type: string
+          enum:
+            - day
+            - week
+            - month
+        data:
+          type: array
+          items:
+            type: object
+            required:
+              - date
+              - observation_count
+              - networks_active
+            properties:
+              date:
+                type: string
+                format: date
+              observation_count:
+                type: integer
+                minimum: 0
+                description: Count of observations with associated archive files.
+              networks_active:
+                type: integer
+                minimum: 0
+  responses:
+    BadRequest:
+      description: Invalid query parameter value.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: invalid_parameter
+              message: end_date must be on or after start_date
+              status: 400
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: not_found
+              message: Observation with ID 999999 not found
+              status: 404
+    ArchiveUnavailable:
+      description: Archive files are not mounted on the server.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: archive_unavailable
+              message: Archive files are not available
+              status: 503

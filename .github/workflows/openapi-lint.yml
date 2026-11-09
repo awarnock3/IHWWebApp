@@ -17,5 +17,7 @@ jobs:
       - name: Lint and bundle spec
         working-directory: IHWApp/api/openapi
         run: |
-          npx --yes @redocly/cli@latest lint v1/openapi.yaml --config redocly.yaml
-          npx --yes @redocly/cli@latest bundle v1/openapi.yaml --config redocly.yaml -o /tmp/openapi.bundled.yaml
+          npx --yes @redocly/cli@2.77.0 lint v1/openapi.yaml --config redocly.yaml
+          npx --yes @redocly/cli@2.77.0 bundle v1/openapi.yaml --config redocly.yaml -o v1/bundled/openapi.yaml
+          npx --yes @redocly/cli@2.77.0 bundle v1/openapi.yaml --config redocly.yaml --ext json -o v1/bundled/openapi.json
+          git diff --exit-code -- v1/bundled/openapi.yaml v1/bundled/openapi.json

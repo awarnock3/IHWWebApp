@@ -27,6 +27,7 @@ from search.views import (
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/v1/', include('api.urls')),
     path('search/', include('search.urls')),
     path('about/', AboutView.as_view(), name='about'),
     path('text-files/', TextFilesView.as_view(), name='text-files'),

@@ -1,6 +1,6 @@
 # IHW Archive REST API Design
 
-**Status:** Phase 0 contract approved; implementation not started
+**Status:** Phase 0 contract approved; Phase 1 implementation in progress
 **Version:** 1.0 (draft)  
 **Framework:** Django REST Framework (implementation) + hand-authored OpenAPI 3.1 (contract)  
 **Contract:** `api/openapi/v1/openapi.yaml` (source of truth)
@@ -735,10 +735,10 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [ ] Replace illustrative example values with values verified from the live database before public deployment
 
 ### Phase 1: Core API (MVP)
-- [ ] Add `djangorestframework`, `django-filter`, `django-cors-headers`, `schemathesis`, `pyyaml` to `requirements.txt`; add `api` app and `rest_framework` to `INSTALLED_APPS`
-- [ ] Mount `path('api/v1/', include('api.urls'))` in `IHWApp/urls.py`
-- [ ] Serve bundled spec at `/api/v1/openapi.yaml|json` and Swagger UI/Redoc at `/api/v1/docs/`, `/api/v1/redoc/` (vendored static files)
-- [ ] Read-only serializers + views for observations (list, detail, metadata, per-observation ephemeris and file) over `IdxMetaCommon`
+- [x] Add `djangorestframework`, `django-filter`, `django-cors-headers`, `schemathesis`, `pyyaml` to `requirements.txt`; add `api` app and `rest_framework` to `INSTALLED_APPS`
+- [x] Mount `path('api/v1/', include('api.urls'))` in `IHWApp/urls.py`
+- [x] Serve bundled spec at `/api/v1/openapi.yaml|json` and Swagger UI/Redoc at `/api/v1/docs/`, `/api/v1/redoc/` (vendored static files)
+- [x] Read-only serializers + views for observations (list, detail, metadata, per-observation ephemeris and file) over `IdxMetaCommon`
 - [ ] Share underlying observation queryset/filter semantics with `search.views.SearchResultsView` in a common module; keep stable API parameter names and translate them internally rather than changing the HTML UI query-string names
 - [ ] API observation filters: network ID(s), exact subnet code, dates, observer, heliocentric-distance range, file type; `network` and `subnet` combine with AND
 - [ ] `LimitOffsetPagination` (default 50, max 100), `ordering`
