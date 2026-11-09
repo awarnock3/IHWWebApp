@@ -2,6 +2,7 @@ parameters:
   - $ref: ../components/parameters/observationId.yaml
 get:
   operationId: getObservationMetadata
+  x-implementation-phase: 1
   tags: [Observations]
   summary: Get discipline-specific metadata
   description: |

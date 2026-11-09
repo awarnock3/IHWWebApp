@@ -1,5 +1,6 @@
 get:
   operationId: listObservations
+  x-implementation-phase: 1
   tags: [Observations]
   summary: Search observations
   description: |
@@ -8,6 +9,8 @@ get:
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
+    - $ref: ../components/parameters/fields.yaml
+    - $ref: ../components/parameters/expand.yaml
     - name: ordering
       in: query
       description: Sort field; prefix with `-` for descending.
@@ -27,13 +30,18 @@ get:
       example: "1986-01-15"
     - name: network
       in: query
-      description: Comma-separated network IDs (`ihw_network.id`).
+      description: Comma-separated network IDs (`ihw_network.id`). Combined with `subnet` using AND.
       style: form
       explode: false
       schema:
         type: array
         items: {type: integer, minimum: 1}
       example: [1, 4]
+    - name: subnet
+      in: query
+      description: Exact subnet code (`ihw_subnet.subnet`). Combined with `network` using AND.
+      schema: {type: string, maxLength: 16}
+      example: AMV
     - name: observer
       in: query
       description: Case-insensitive partial match on observer name.

@@ -77,6 +77,8 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'core',  # IHW core models
     'search',  # Search interface
+    'rest_framework',
+    'api.apps.ApiConfig',
 ]
 
 MIDDLEWARE = [

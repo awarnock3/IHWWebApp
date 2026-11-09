@@ -10,6 +10,8 @@ info:
 
     Only observations with an associated archive file are exposed; observations
     with a null `idxfileid` are excluded from listings and are not found by ID.
+    Observation counts in network, observer, and statistics responses use this
+    same file-backed observation set.
 
     **Conventions**
 
@@ -31,6 +33,16 @@ security: []
 tags:
   - name: Observations
     description: Cross-discipline observations (`idx_meta_common`) and their related data.
+  - name: Networks
+    description: IHW networks and subnets.
+  - name: Observatories
+    description: Observatory codes and locations.
+  - name: Observers
+    description: Aggregated observer records.
+  - name: Ephemeris
+    description: Comet ephemeris data.
+  - name: Statistics
+    description: Archive-wide and grouped counts.
 paths:
   /observations/:
     $ref: paths/observations.yaml
@@ -46,3 +58,23 @@ paths:
     $ref: paths/observation-fits-header.yaml
   /observations/{id}/pds-label/:
     $ref: paths/observation-pds-label.yaml
+  /networks/:
+    $ref: paths/networks.yaml
+  /subnets/:
+    $ref: paths/subnets.yaml
+  /observatories/:
+    $ref: paths/observatories.yaml
+  /observatories/{id}/:
+    $ref: paths/observatory-detail.yaml
+  /observers/:
+    $ref: paths/observers.yaml
+  /ephemeris/:
+    $ref: paths/ephemeris.yaml
+  /ephemeris/{date}/:
+    $ref: paths/ephemeris-date.yaml
+  /stats/summary/:
+    $ref: paths/stats-summary.yaml
+  /stats/by-network/:
+    $ref: paths/stats-by-network.yaml
+  /stats/by-date/:
+    $ref: paths/stats-by-date.yaml

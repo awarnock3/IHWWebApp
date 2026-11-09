@@ -1,0 +1,10 @@
+type: object
+required: [count, next, previous, results]
+properties:
+  count: {type: integer}
+  next: {type: [string, "null"], format: uri-reference}
+  previous: {type: [string, "null"], format: uri-reference}
+  results:
+    type: array
+    items:
+      $ref: Subnet.yaml

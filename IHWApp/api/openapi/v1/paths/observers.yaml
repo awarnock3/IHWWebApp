@@ -1,0 +1,22 @@
+get:
+  operationId: listObservers
+  x-implementation-phase: 2
+  tags: [Observers]
+  summary: Search aggregated observer records
+  parameters:
+    - $ref: ../components/parameters/limit.yaml
+    - $ref: ../components/parameters/offset.yaml
+    - $ref: ../components/parameters/fields.yaml
+    - name: search
+      in: query
+      description: Case-insensitive partial match on observer name.
+      schema: {type: string, maxLength: 64}
+  responses:
+    "200":
+      description: A page of observer summaries.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/ObserverPage.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml

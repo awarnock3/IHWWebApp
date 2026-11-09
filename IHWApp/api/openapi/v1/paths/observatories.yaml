@@ -1,0 +1,22 @@
+get:
+  operationId: listObservatories
+  x-implementation-phase: 2
+  tags: [Observatories]
+  summary: Search observatories
+  parameters:
+    - $ref: ../components/parameters/limit.yaml
+    - $ref: ../components/parameters/offset.yaml
+    - $ref: ../components/parameters/fields.yaml
+    - name: search
+      in: query
+      description: Case-insensitive partial match on system code, observatory, location, or instrument.
+      schema: {type: string}
+  responses:
+    "200":
+      description: A page of observatory codes.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/ObservatoryPage.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml

@@ -1,5 +1,5 @@
 type: object
-required: [id, date_obs, network, subnet, observer, syscode, object, net_num, file_id, file_type, solar_distance]
+required: [id]
 properties:
   id: {type: integer, example: 324005}
   date_obs: {type: string, format: date-time, example: "1985-12-07T03:15:00Z"}
@@ -17,3 +17,16 @@ properties:
   solar_distance:
     type: [number, "null"]
     description: Heliocentric distance in AU from the ephemeris for the observation date.
+  metadata:
+    oneOf:
+      - $ref: ObservationMetadata.yaml
+      - type: "null"
+    description: Included when requested with `expand=metadata`.
+  ephemeris:
+    oneOf:
+      - $ref: Ephemeris.yaml
+      - type: "null"
+    description: Included when requested with `expand=ephemeris`.
+  file:
+    $ref: ArchiveFile.yaml
+    description: Included when requested with `expand=file`.

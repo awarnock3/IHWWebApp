@@ -1,0 +1,20 @@
+type: object
+required: [total_observations, total_files, networks, subnets, observers, observatories, date_range, observations_by_network]
+properties:
+  total_observations: {type: integer, minimum: 0, description: Count of observations with associated archive files.}
+  total_files: {type: integer, minimum: 0}
+  networks: {type: integer, minimum: 0}
+  subnets: {type: integer, minimum: 0}
+  observers: {type: integer, minimum: 0}
+  observatories: {type: integer, minimum: 0}
+  date_range:
+    type: object
+    required: [first, last]
+    properties:
+      first: {type: [string, "null"], format: date}
+      last: {type: [string, "null"], format: date}
+  perihelion_date: {type: [string, "null"], format: date}
+  peak_observation_date: {type: [string, "null"], format: date}
+  observations_by_network:
+    type: object
+    additionalProperties: {type: integer, minimum: 0}

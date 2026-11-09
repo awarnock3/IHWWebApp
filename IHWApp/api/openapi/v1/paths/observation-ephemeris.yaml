@@ -2,6 +2,7 @@ parameters:
   - $ref: ../components/parameters/observationId.yaml
 get:
   operationId: getObservationEphemeris
+  x-implementation-phase: 1
   tags: [Observations]
   summary: Get Halley ephemeris for the observation date
   description: Matches `ihw_ephemeris` on the observation's UTC date for comet Halley.

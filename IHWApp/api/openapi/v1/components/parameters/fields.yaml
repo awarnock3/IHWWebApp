@@ -1,0 +1,12 @@
+name: fields
+in: query
+x-implementation-phase: 2
+description: |
+  Comma-separated top-level response property names to include. Names must be
+  properties of the operation's item schema. If omitted, all default fields
+  are returned. `id` remains in the result when the item schema defines it.
+  The pagination envelope is unchanged. Unknown names return 400.
+schema:
+  type: string
+  minLength: 1
+example: id,observer,date_obs

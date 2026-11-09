@@ -1,0 +1,27 @@
+get:
+  operationId: getStatsByDate
+  x-implementation-phase: 2
+  tags: [Statistics]
+  summary: Get observation counts over time
+  parameters:
+    - name: interval
+      in: query
+      description: Calendar grouping interval.
+      schema: {type: string, enum: [day, week, month], default: month}
+    - name: start_date
+      in: query
+      description: Optional first UTC date to include.
+      schema: {type: string, format: date}
+    - name: end_date
+      in: query
+      description: Optional last UTC date to include.
+      schema: {type: string, format: date}
+  responses:
+    "200":
+      description: Observation counts grouped by calendar interval.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/StatsByDate.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml

@@ -1,0 +1,18 @@
+get:
+  operationId: listNetworks
+  x-implementation-phase: 2
+  tags: [Networks]
+  summary: List networks
+  parameters:
+    - $ref: ../components/parameters/limit.yaml
+    - $ref: ../components/parameters/offset.yaml
+    - $ref: ../components/parameters/fields.yaml
+  responses:
+    "200":
+      description: A page of networks.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/NetworkPage.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml

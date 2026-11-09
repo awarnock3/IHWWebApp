@@ -1,0 +1,22 @@
+get:
+  operationId: listSubnets
+  x-implementation-phase: 2
+  tags: [Networks]
+  summary: List subnets
+  parameters:
+    - $ref: ../components/parameters/limit.yaml
+    - $ref: ../components/parameters/offset.yaml
+    - $ref: ../components/parameters/fields.yaml
+    - name: network
+      in: query
+      description: Filter by parent network ID (`ihw_network.id`).
+      schema: {type: integer, minimum: 1}
+  responses:
+    "200":
+      description: A page of subnets.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/SubnetPage.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml

@@ -1,0 +1,22 @@
+parameters:
+  - name: date
+    in: path
+    required: true
+    description: UTC calendar date.
+    schema: {type: string, format: date}
+get:
+  operationId: getEphemerisByDate
+  x-implementation-phase: 2
+  tags: [Ephemeris]
+  summary: Get ephemeris for one date
+  responses:
+    "200":
+      description: Matching ephemeris rows for the date.
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: ../components/schemas/Ephemeris.yaml
+    "404":
+      $ref: ../components/responses/NotFound.yaml

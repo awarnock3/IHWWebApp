@@ -1,0 +1,14 @@
+get:
+  operationId: getStatsSummary
+  x-implementation-phase: 2
+  tags: [Statistics]
+  summary: Get archive summary statistics
+  responses:
+    "200":
+      description: Aggregate archive counts and observation date range.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/StatsSummary.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml

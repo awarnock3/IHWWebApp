@@ -1,6 +1,6 @@
 # IHW Archive REST API Design
 
-**Status:** Design Phase  
+**Status:** Phase 0 contract approved; implementation not started
 **Version:** 1.0 (draft)  
 **Framework:** Django REST Framework (implementation) + hand-authored OpenAPI 3.1 (contract)  
 **Contract:** `api/openapi/v1/openapi.yaml` (source of truth)
@@ -11,7 +11,7 @@ RESTful API to provide programmatic access to the International Halley Watch arc
 
 ## OpenAPI Specification (Source of Truth)
 
-**Status:** Phase 0 started. The MVP spec is at `IHWApp/api/openapi/v1/openapi.yaml` (lint: `cd IHWApp/api/openapi && npx @redocly/cli lint v1/openapi.yaml --config redocly.yaml`; CI: `.github/workflows/openapi-lint.yml`). **Where this document's examples differ from the spec, the spec wins.**
+**Status:** Phase 0 complete. The full planned v1 contract is at `IHWApp/api/openapi/v1/openapi.yaml` (lint: `cd IHWApp/api/openapi && npx @redocly/cli lint v1/openapi.yaml --config redocly.yaml`; CI: `.github/workflows/openapi-lint.yml`). The local development API is not externally exposed; routes marked for later phases may be described before implementation. **Where this document's examples differ from the spec, the spec wins.**
 
 ### Reconciliation with the real schema
 
@@ -26,15 +26,14 @@ The JSON examples in the endpoint sections below were drafted before checking `c
 | FITS header parsed into key/value JSON | `core.fits_utils` returns raw 80-char cards | JSON returns `cards[]` + `summary`; `text/plain` returns raw cards |
 | PDS label parsed into JSON | View reads raw text | JSON returns `{file, total_lines, text}` |
 | Metadata `table` per observation | Table chosen via subnet code mapping (`get_discipline_metadata_model`) | Same; 404 if no row |
-| `has_metadata`, `files_count`, `links{}` | Not stored | Omitted; HATEOAS `links` dropped from MVP |
-| `fields`/`expand` params | Not needed for MVP | Deferred to Phase 2 |
+| `has_metadata`, `files_count`, `links{}` | Not stored | Omitted from v1 |
+| `fields`/`expand` params | Response projection changes response shape | Defined in v1: top-level projection on paged list items; observation relations `metadata`, `ephemeris`, and `file` can be expanded |
 | Rate-limit error `403` | Should be `429` | Added when throttling lands (Phase 3) |
 | Observations without files | Web search excludes `idxfileid IS NULL` | All observation endpoints exclude them; there is no override parameter |
 
-### Open questions for the owner
+### Contract status
 
-1. API/data license: MIT (selected by the owner).
-2. Network `code` values: the real `ihw_network.discipline` strings could not be read (DB not accessible during Phase 0); examples use IDs only.
+The owner approved this contract on 2026-11-05 and selected MIT for the API/data license. Phase 0 is complete. Examples using sample network IDs or counts are illustrative, not verified against the live database; verify and replace them before a public deployment.
 
 
 This API is **spec-first**. The OpenAPI 3.1 document is written and reviewed before the views, and the implementation must conform to it. Every endpoint, parameter, schema, and error in this document is defined in the spec; the prose below is the human-readable description of that contract.
@@ -49,7 +48,7 @@ api/openapi/v1/
 ├── paths/                  # one file per resource (observations.yaml, networks.yaml, ...)
 └── components/
     ├── schemas/            # Observation, Network, Subnet, Ephemeris, FitsHeader, Error, Page...
-    ├── parameters/         # limit, offset, ordering, fields, expand, date filters
+    ├── parameters/         # limit, offset, ordering, and resource-specific filters
     ├── responses/          # 400, 404, 429, 503 -> Error
     └── headers/            # X-RateLimit-*, X-API-Version
 ```
@@ -70,7 +69,7 @@ api/openapi/v1/
 ### Spec conventions
 
 - Reusable `components` for all schemas; no inline response schemas.
-- Every operation has `operationId`, `tags`, `summary`, and examples taken from real archive rows.
+- Every operation has `operationId`, `tags`, and `summary`; use examples verified against real archive rows when the database is available. Current illustrative values are not production data.
 - `Page` wrapper schema (`count`, `next`, `previous`, `results`) via `allOf` per resource.
 - One `Error` schema (see Error Responses) referenced by all 4xx/5xx.
 - Dates `format: date-time` (UTC); distances in AU, angles in degrees stated in descriptions.
@@ -80,32 +79,33 @@ api/openapi/v1/
 ## Base URL
 
 ```
-https://ihw-archive.example.org/api/v1/
+http://127.0.0.1:8000/api/v1/
 ```
+
+The OpenAPI server URL is relative to the deployment host. Configure a deployment-specific public URL only if the API is later made externally accessible.
 
 ## Authentication
 
-**Phase 1 (MVP):** Read-only, no authentication required  
-**Phase 2:** Optional API key for rate limit increases  
-**Phase 3:** OAuth2 for write operations (if needed)
+The API is public and read-only; authentication is not part of the current contract. Revisit optional API keys only if a later deployment needs authenticated rate-limit tiers. Write operations and OAuth2 are out of scope.
 
-## Rate Limiting
+## Proposed Rate Limiting (Phase 3)
 
-- **Unauthenticated:** 100 requests/hour
-- **Authenticated:** 1000 requests/hour
-- Headers returned: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
+- **Public API (if throttling is enabled):** 100 requests/hour
+- Higher authenticated limits are not planned unless API keys are approved for a later deployment.
+- Planned headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
 
 ## Common Parameters
 
-All list endpoints support:
+All paginated list endpoints support:
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `limit` | integer | Results per page (default: 50, max: 100) |
 | `offset` | integer | Skip N results (for pagination) |
-| `ordering` | string | Sort field, prefix with `-` for descending (e.g., `-date`) |
-| `fields` | string | Comma-separated field list to limit response size |
-| `expand` | string | Comma-separated relations to include (e.g., `metadata,ephemeris`) |
+
+`ordering` and resource filters are operation-specific. For observations, `network` is a comma-separated list of integer `ihw_network.id` values, `subnet` is an exact `ihw_subnet.subnet` code, and when both are supplied the filters combine with AND. The API names are stable and may differ from the HTML search query-string names; the implementation maps both interfaces onto shared queryset semantics.
+
+The `fields` parameter selects top-level properties on each paged result item; it does not change the pagination envelope, unknown properties return `400`, and `id` remains when the item schema defines it. On observation list/detail operations, `expand` accepts `metadata`, `ephemeris`, and `file`; missing metadata or ephemeris rows are represented as `null`, while file expansion is always present for an exposed observation. If both parameters are supplied, `fields` controls which properties (including expansions) are returned. These query features are contracted in v1 and scheduled for Phase 2.
 
 ## Endpoints
 
@@ -123,18 +123,19 @@ GET /api/v1/observations/
 |-----------|------|-------------|---------|
 | `start_date` | ISO 8601 | Observations on or after this date | `1985-12-01` |
 | `end_date` | ISO 8601 | Observations on or before this date | `1986-01-15` |
-| `network` | string | Filter by network code | `AMSN` |
-| `subnet` | string | Filter by subnet code | `AMV` |
+| `network` | integer or comma-separated integers | Filter by `ihw_network.id` | `1` |
+| `subnet` | string | Exact `ihw_subnet.subnet` code; combined with `network` using AND | `AMV` |
 | `observer` | string | Filter by observer name (partial match) | `Smith` |
-| `min_distance` | float | Minimum solar distance (AU) | `0.5` |
-| `max_distance` | float | Maximum solar distance (AU) | `2.0` |
-| `has_metadata` | boolean | Only observations with metadata | `true` |
+| `min_solar_distance` | float | Minimum heliocentric distance (AU) | `0.5` |
+| `max_solar_distance` | float | Maximum heliocentric distance (AU) | `2.0` |
+| `file_type` | string | Case-insensitive archive file type match | `data` |
+| `ordering` | string | `date_obs`, `-date_obs`, `observer`, or `-observer` | `-date_obs` |
 | (none) | — | All observation endpoints require an associated archive file | — |
 
 **Example Request:**
 
 ```bash
-curl "https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&end_date=1985-12-31&network=AMSN&limit=10"
+curl "https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&end_date=1985-12-31&network=1&subnet=AMV&limit=10"
 ```
 
 **Example Response:**
@@ -142,27 +143,21 @@ curl "https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01
 ```json
 {
   "count": 1247,
-  "next": "https://ihw-archive.example.org/api/v1/observations/?offset=10&limit=10&start_date=1985-12-01&end_date=1985-12-31&network=AMSN",
+  "next": "https://ihw-archive.example.org/api/v1/observations/?offset=10&limit=10&start_date=1985-12-01&end_date=1985-12-31&network=1&subnet=AMV",
   "previous": null,
   "results": [
     {
       "id": 324005,
-      "date": "1985-12-07T00:00:00Z",
-      "network": "AMSN",
-      "network_name": "Amateur Studies Network",
-      "subnet": "AMV",
-      "subnet_name": "AMSN Visual Observations",
+      "date_obs": "1985-12-07T00:00:00Z",
+      "network": {"id": 1, "code": "AM", "name": "Amateur Studies"},
+      "subnet": {"code": "AMV", "name": "Visual Observations"},
       "observer": "John Doe",
-      "files_count": 2,
-      "has_metadata": true,
-      "solar_distance": 1.234,
-      "links": {
-        "self": "https://ihw-archive.example.org/api/v1/observations/324005/",
-        "metadata": "https://ihw-archive.example.org/api/v1/observations/324005/metadata/",
-        "ephemeris": "https://ihw-archive.example.org/api/v1/observations/324005/ephemeris/",
-        "files": "https://ihw-archive.example.org/api/v1/observations/324005/files/",
-        "web": "https://ihw-archive.example.org/search/observation/324005/"
-      }
+      "syscode": "AMV",
+      "object": "HALLEY",
+      "net_num": 3239,
+      "file_id": 456789,
+      "file_type": "data",
+      "solar_distance": 1.234
     }
   ]
 }
@@ -177,7 +172,7 @@ GET /api/v1/observations/{id}/
 **Example Request:**
 
 ```bash
-curl "https://ihw-archive.example.org/api/v1/observations/324005/"
+curl "http://127.0.0.1:8000/api/v1/observations/324005/?expand=ephemeris"
 ```
 
 **Example Response:**
@@ -185,34 +180,25 @@ curl "https://ihw-archive.example.org/api/v1/observations/324005/"
 ```json
 {
   "id": 324005,
-  "date": "1985-12-07T00:00:00Z",
-  "network": "AMSN",
-  "network_name": "Amateur Studies Network",
-  "subnet": "AMV",
-  "subnet_name": "AMSN Visual Observations",
-  "discipline": 9,
-  "discipline_name": "Amateur Studies",
+  "date_obs": "1985-12-07T00:00:00Z",
+  "network": {"id": 1, "code": "AM", "name": "Amateur Studies"},
+  "subnet": {"code": "AMV", "name": "Visual Observations"},
   "observer": "John Doe",
-  "observatory_id": 1234,
-  "files_count": 2,
-  "has_metadata": true,
-  "created_at": "2024-01-15T10:30:00Z",
-  "updated_at": "2024-01-15T10:30:00Z",
+  "syscode": "AMV",
+  "object": "HALLEY",
+  "net_num": 3239,
+  "file_id": 456789,
+  "file_type": "data",
+  "solar_distance": 1.234,
+  "note": null,
+  "linenum": 42,
   "ephemeris": {
-    "date": "1985-12-07T00:00:00Z",
-    "heliocentric_distance": 1.234,
-    "geocentric_distance": 1.456,
-    "phase_angle": 45.6,
+    "date": "1985-12-07",
+    "comet": "Halley",
+    "r": 1.234,
+    "delta": 1.456,
     "ra": 123.456,
-    "dec": -12.345
-  },
-  "links": {
-    "self": "https://ihw-archive.example.org/api/v1/observations/324005/",
-    "metadata": "https://ihw-archive.example.org/api/v1/observations/324005/metadata/",
-    "ephemeris": "https://ihw-archive.example.org/api/v1/observations/324005/ephemeris/",
-    "files": "https://ihw-archive.example.org/api/v1/observations/324005/files/",
-    "observatory": "https://ihw-archive.example.org/api/v1/observatories/1234/",
-    "web": "https://ihw-archive.example.org/search/observation/324005/"
+    "decl": -12.345
   }
 }
 ```
@@ -242,9 +228,6 @@ Returns discipline-specific metadata from the appropriate `idx_meta_*` table.
     "quality": "good",
     "conditions": "clear",
     "seeing": 2.5
-  },
-  "links": {
-    "observation": "https://ihw-archive.example.org/api/v1/observations/324005/"
   }
 }
 ```
@@ -261,69 +244,46 @@ Returns ephemeris data for the observation date.
 
 ```json
 {
-  "observation_id": 324005,
-  "date": "1985-12-07T00:00:00Z",
-  "heliocentric_distance": 1.234,
-  "heliocentric_distance_unit": "AU",
-  "geocentric_distance": 1.456,
-  "geocentric_distance_unit": "AU",
-  "phase_angle": 45.6,
-  "phase_angle_unit": "degrees",
+  "date": "1985-12-07",
+  "comet": "Halley",
+  "hour": 0.0,
+  "jday": 2446402.5,
   "ra": 123.456,
-  "ra_unit": "degrees",
-  "dec": -12.345,
-  "dec_unit": "degrees",
-  "ecliptic_lon": 180.5,
-  "ecliptic_lat": -2.3,
-  "sun_distance": 1.234,
-  "links": {
-    "observation": "https://ihw-archive.example.org/api/v1/observations/324005/"
-  }
+  "decl": -12.345,
+  "delta": 1.456,
+  "deldot": null,
+  "r": 1.234,
+  "rdot": null,
+  "theta": null,
+  "beta": null,
+  "moon": null,
+  "psang": null,
+  "psamv": null
 }
 ```
 
-#### Get Observation Files
+#### Get Observation File
 
 ```http
-GET /api/v1/observations/{id}/files/
+GET /api/v1/observations/{id}/file/
 ```
 
-Lists all associated archive files.
+Returns the single `ihw_files` record associated with the observation. This is a database record; it does not download the archive file.
 
 **Example Response:**
 
 ```json
 {
-  "observation_id": 324005,
-  "files": [
-    {
-      "id": 456789,
-      "filename": "amv03239.fit",
-      "type": "data",
-      "size_bytes": 2764800,
-      "path": "ihw-c-amvis-2-rdr-halley-v1.0/data/1985/12/07/amv03239.fit",
-      "has_fits_header": true,
-      "has_pds_label": true,
-      "links": {
-        "fits_header": "https://ihw-archive.example.org/api/v1/observations/324005/fits-header/",
-        "pds_label": "https://ihw-archive.example.org/api/v1/observations/324005/pds-label/",
-        "download": "https://ihw-archive.example.org/api/v1/files/456789/download/"
-      }
-    },
-    {
-      "id": 456790,
-      "filename": "amv03239.lbl",
-      "type": "label",
-      "size_bytes": 1024,
-      "path": "ihw-c-amvis-2-rdr-halley-v1.0/data/1985/12/07/amv03239.lbl",
-      "has_fits_header": false,
-      "has_pds_label": true,
-      "links": {
-        "pds_label": "https://ihw-archive.example.org/api/v1/observations/324005/pds-label/",
-        "download": "https://ihw-archive.example.org/api/v1/files/456790/download/"
-      }
-    }
-  ]
+  "id": 456789,
+  "filename": "amv03239.fit",
+  "type": "data",
+  "arch_ver": "1.0",
+  "filesize_bytes": 2764800,
+  "digest": "0123456789abcdef0123456789abcdef",
+  "path": "ihw-c-amvis-2-rdr-halley-v1.0/data/1985/12/07/amv03239.fit",
+  "archive_available": true,
+  "has_fits_header": true,
+  "has_pds_label": true
 }
 ```
 
@@ -334,7 +294,7 @@ GET /api/v1/observations/{id}/fits-header/
 ```
 
 **Response Formats:**
-- Default: `application/json` - Parsed FITS header as JSON
+- Default: `application/json` - FITS cards and a parsed summary
 - `Accept: text/plain` - Raw 80-character FITS cards
 
 **Example Response (JSON):**
@@ -343,21 +303,12 @@ GET /api/v1/observations/{id}/fits-header/
 {
   "observation_id": 324005,
   "file": "amv03239.fit",
-  "header": {
-    "SIMPLE": true,
-    "BITPIX": 16,
-    "NAXIS": 2,
-    "NAXIS1": 512,
-    "NAXIS2": 512,
-    "DATE-OBS": "1985-12-07T00:00:00",
-    "OBSERVER": "John Doe",
-    "TELESCOP": "200mm Schmidt-Cassegrain",
-    "INSTRUME": "CCD Camera",
-    "FILTER": "Clear",
-    "EXPTIME": 300.0
-  },
-  "cards_count": 45,
-  "blocks_count": 1
+  "total_cards": 45,
+  "cards": [
+    {"line_num": 1, "text": "SIMPLE  =                    T"},
+    {"line_num": 2, "text": "BITPIX  =                   16"}
+  ],
+  "summary": {"SIMPLE": "T", "BITPIX": "16"}
 }
 ```
 
@@ -380,7 +331,7 @@ GET /api/v1/observations/{id}/pds-label/
 ```
 
 **Response Formats:**
-- Default: `application/json` - Parsed PDS label as JSON
+- Default: `application/json` - PDS label text
 - `Accept: text/plain` - Raw PDS label text
 
 **Example Response (JSON):**
@@ -389,19 +340,8 @@ GET /api/v1/observations/{id}/pds-label/
 {
   "observation_id": 324005,
   "file": "amv03239.lbl",
-  "label": {
-    "PDS_VERSION_ID": "PDS3",
-    "RECORD_TYPE": "FIXED_LENGTH",
-    "RECORD_BYTES": 2880,
-    "FILE_RECORDS": 960,
-    "LABEL_RECORDS": 1,
-    "DATA_SET_ID": "IHW-C-AMVIS-2-RDR-HALLEY-V1.0",
-    "PRODUCT_ID": "AMV03239",
-    "INSTRUMENT_HOST_NAME": "AMATEUR TELESCOPE",
-    "INSTRUMENT_NAME": "VISUAL OBSERVER",
-    "TARGET_NAME": "HALLEY",
-    "START_TIME": "1985-12-07T00:00:00.000Z"
-  }
+  "total_lines": 12,
+  "text": "PDS_VERSION_ID = PDS3\nRECORD_TYPE = FIXED_LENGTH\nTARGET_NAME = HALLEY\nEND\n"
 }
 ```
 
@@ -421,15 +361,10 @@ GET /api/v1/networks/
   "results": [
     {
       "id": 9,
-      "code": "AMSN",
-      "name": "Amateur Studies Network",
-      "description": "Amateur observers worldwide contributed visual observations, drawings, and photographs",
+      "code": "AM",
+      "name": "Amateur Studies",
       "subnet_count": 4,
-      "observation_count": 12543,
-      "links": {
-        "subnets": "https://ihw-archive.example.org/api/v1/subnets/?network=AMSN",
-        "observations": "https://ihw-archive.example.org/api/v1/observations/?network=AMSN"
-      }
+      "observation_count": 12543
     }
   ]
 }
@@ -442,7 +377,7 @@ GET /api/v1/subnets/
 ```
 
 **Query Parameters:**
-- `network` - Filter by network code
+- `network` - Filter by parent network ID (`ihw_network.id`)
 
 **Example Response:**
 
@@ -451,18 +386,13 @@ GET /api/v1/subnets/
   "count": 24,
   "results": [
     {
+      "id": 3,
       "code": "AMV",
-      "name": "AMSN Visual Observations",
-      "network": "AMSN",
-      "network_name": "Amateur Studies Network",
-      "discipline": 9,
+      "name": "Visual Observations",
+      "network": {"id": 1, "code": "AM", "name": "Amateur Studies"},
       "has_metadata_table": true,
       "metadata_table": "idx_meta_amvis",
-      "observation_count": 5432,
-      "links": {
-        "network": "https://ihw-archive.example.org/api/v1/networks/AMSN/",
-        "observations": "https://ihw-archive.example.org/api/v1/observations/?subnet=AMV"
-      }
+      "observation_count": 5432
     }
   ]
 }
@@ -487,16 +417,15 @@ GET /api/v1/observatories/
   "results": [
     {
       "id": 1234,
-      "code": "OBS001",
-      "name": "Mount Wilson Observatory",
+      "system": "OBS001",
+      "observatory": "Mount Wilson Observatory",
       "location": "California, USA",
-      "latitude": 34.2242,
       "longitude": -118.0572,
-      "elevation": 1742.0,
-      "observation_count": 156,
-      "links": {
-        "observations": "https://ihw-archive.example.org/api/v1/observations/?observatory=1234"
-      }
+      "latitude": 34.2242,
+      "instrument": "Telescope",
+      "subdiscipline": 3,
+      "telescope": "Reflector",
+      "aperture": 200.0
     }
   ]
 }
@@ -528,13 +457,13 @@ GET /api/v1/observers/
     {
       "name": "John Doe",
       "observation_count": 45,
-      "networks": ["AMSN", "PPSN"],
+      "networks": [
+        {"id": 1, "code": "AM", "name": "Amateur Studies"},
+        {"id": 2, "code": "PP", "name": "Photometry and Polarimetry"}
+      ],
       "date_range": {
         "first": "1985-11-15",
         "last": "1986-04-20"
-      },
-      "links": {
-        "observations": "https://ihw-archive.example.org/api/v1/observations/?observer=John+Doe"
       }
     }
   ]
@@ -560,14 +489,12 @@ GET /api/v1/ephemeris/
   "count": 365,
   "results": [
     {
-      "date": "1985-12-07T00:00:00Z",
-      "heliocentric_distance": 1.234,
-      "geocentric_distance": 1.456,
-      "phase_angle": 45.6,
+      "date": "1985-12-07",
+      "comet": "Halley",
+      "r": 1.234,
+      "delta": 1.456,
       "ra": 123.456,
-      "dec": -12.345,
-      "ecliptic_lon": 180.5,
-      "ecliptic_lat": -2.3
+      "decl": -12.345
     }
   ]
 }
@@ -625,8 +552,7 @@ GET /api/v1/stats/by-network/
 {
   "networks": [
     {
-      "code": "AMSN",
-      "name": "Amateur Studies Network",
+      "network": {"id": 1, "code": "AM", "name": "Amateur Studies"},
       "observation_count": 12543,
       "file_count": 23456,
       "observer_count": 456,
@@ -689,15 +615,15 @@ All errors follow consistent format:
 | HTTP Status | Code | Description |
 |-------------|------|-------------|
 | 400 | `invalid_parameter` | Invalid query parameter value |
-| 401 | `authentication_required` | API key required |
-| 403 | `rate_limit_exceeded` | Too many requests |
 | 404 | `not_found` | Resource not found |
-| 500 | `internal_error` | Server error |
 | 503 | `archive_unavailable` | Archive files not available |
+| 500 | `internal_error` | Server error |
 
-## Response Headers
+Rate-limit responses (`429`) are a Phase 3 addition; authentication errors are not part of the current public, read-only contract.
 
-All responses include:
+## Proposed Response Headers (Phase 3)
+
+If rate limiting is enabled, API responses include:
 
 ```
 Content-Type: application/json; charset=utf-8
@@ -734,7 +660,8 @@ response = requests.get(
     params={
         'start_date': '1985-12-01',
         'end_date': '1985-12-31',
-        'network': 'AMSN',
+        'network': 1,
+        'subnet': 'AMV',
         'limit': 10
     }
 )
@@ -757,7 +684,7 @@ metadata = requests.get(
 ```javascript
 // Search observations
 const response = await fetch(
-  'https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&network=AMSN'
+  'https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&network=1&subnet=AMV'
 );
 const data = await response.json();
 
@@ -772,7 +699,7 @@ const metadata = await fetch(
 
 ```bash
 # Search observations
-curl "https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&network=AMSN&limit=5"
+curl "https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&network=1&subnet=AMV&limit=5"
 
 # Get observation detail with expanded relations
 curl "https://ihw-archive.example.org/api/v1/observations/324005/?expand=metadata,ephemeris"
@@ -787,32 +714,44 @@ curl -I "https://ihw-archive.example.org/api/v1/observations/"
 
 ## Implementation Roadmap
 
-Integration with the existing Django project (`IHWApp/`: apps `core` with `managed=False` models, `search` with HTML views). A new `api` app is added; the existing HTML views and models are reused, not changed. No migrations are run against MariaDB.
+Integration with the existing Django project (`IHWApp/`: apps `core` with `managed=False` models, `search` with HTML views). A new `api` app is added; the existing HTML views and models are reused, not changed. No migrations are run against MariaDB. This is a local development API; the spec may list operations planned for later phases before those routes are implemented.
+
+### Endpoint delivery map
+
+`x-implementation-phase` in the OpenAPI operations records when each operation is implemented; query parameters added to an existing operation carry the same extension. A spec-valid but not-yet-implemented operation or parameter is expected during local development; phase completion requires every item assigned to that phase to be implemented and covered by tests.
+
+| Phase | Contract operations |
+|-------|---------------------|
+| 1 — Core | `GET /observations/`, `/observations/{id}/`, `/observations/{id}/metadata/`, `/observations/{id}/ephemeris/`, `/observations/{id}/file/` |
+| 2 — Extended | `GET /networks/`, `/subnets/`, `/observatories/`, `/observatories/{id}/`, `/observers/`, `/ephemeris/`, `/ephemeris/{date}/`, `/stats/summary/`, `/stats/by-network/`, `/stats/by-date/`, plus observation FITS-header and PDS-label operations |
+| Phase 2 query features | `fields` on paginated list operations; `expand=metadata,ephemeris,file` on observation list/detail |
 
 ### Phase 0: Contract first
 - [x] Reconcile this document with the real schema (see "Reconciliation" above)
 - [x] Create `api/openapi/v1/` skeleton; write `Error`, `Page`, common parameters
-- [x] Write schemas + paths for all MVP endpoints (real example data still to add once DB is readable)
+- [x] Write schemas + paths for the full planned API, with implementation phase marked per operation
 - [x] Add CI lint (`redocly lint`; `openapi-spec-validator` deferred to Phase 1)
-- [ ] Review/approve spec before writing views
+- [x] Review/approve spec before writing views
+- [ ] Replace illustrative example values with values verified from the live database before public deployment
 
 ### Phase 1: Core API (MVP)
 - [ ] Add `djangorestframework`, `django-filter`, `django-cors-headers`, `schemathesis`, `pyyaml` to `requirements.txt`; add `api` app and `rest_framework` to `INSTALLED_APPS`
 - [ ] Mount `path('api/v1/', include('api.urls'))` in `IHWApp/urls.py`
 - [ ] Serve bundled spec at `/api/v1/openapi.yaml|json` and Swagger UI/Redoc at `/api/v1/docs/`, `/api/v1/redoc/` (vendored static files)
-- [ ] Read-only serializers + viewsets for observations (list, detail, metadata, ephemeris, files) over `IdxMetaCommon`
-- [ ] Share query logic with `search.views.SearchResultsView` by extracting it to a common module (date, network, subnet, observer, solar-distance filters, ephemeris `Exists` subquery) so web and API cannot diverge
+- [ ] Read-only serializers + views for observations (list, detail, metadata, per-observation ephemeris and file) over `IdxMetaCommon`
+- [ ] Share underlying observation queryset/filter semantics with `search.views.SearchResultsView` in a common module; keep stable API parameter names and translate them internally rather than changing the HTML UI query-string names
+- [ ] API observation filters: network ID(s), exact subnet code, dates, observer, heliocentric-distance range, file type; `network` and `subnet` combine with AND
 - [ ] `LimitOffsetPagination` (default 50, max 100), `ordering`
 - [ ] Custom exception handler emitting the spec's `Error` schema
 - [ ] CORS (GET/OPTIONS only)
-- [ ] Contract tests: schemathesis against the spec + a few hand-written golden tests in `api/tests/`
+- [ ] Contract tests: test implemented operations against their OpenAPI schemas plus hand-written golden/filter-parity tests; test unimplemented future operations only after their mapped phase lands
 
 ### Phase 2: Extended Features
 - [ ] Networks, subnets, observatories, observers endpoints
-- [ ] Ephemeris endpoints (reuse `IhwEphemeris`)
+- [ ] Date-range and single-date ephemeris endpoints (reuse `IhwEphemeris`; distinct from Phase 1 per-observation ephemeris)
 - [ ] Statistics endpoints (cached aggregates)
 - [ ] FITS header / PDS label endpoints reusing `core.fits_utils` and `core.archive_utils`; 503 `archive_unavailable` when unmounted
-- [ ] `fields` and `expand` support; spec parity test for every param
+- [ ] Implement `fields` on paginated lists and `expand` on observation list/detail as defined in the v1 spec; contract tests verify partial schemas and null relation behavior
 
 ### Phase 3: Hardening
 - [ ] Rate limiting (DRF throttles) with `X-RateLimit-*` headers declared in spec

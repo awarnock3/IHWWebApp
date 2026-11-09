@@ -1,0 +1,8 @@
+type: object
+required: [id]
+properties:
+  id: {type: integer, description: "`ihw_network.id`"}
+  code: {type: string, description: "`ihw_network.discipline`"}
+  name: {type: string}
+  subnet_count: {type: integer, minimum: 0}
+  observation_count: {type: integer, minimum: 0, description: Count of observations with associated archive files.}

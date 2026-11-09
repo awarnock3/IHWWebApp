@@ -2,6 +2,7 @@ parameters:
   - $ref: ../components/parameters/observationId.yaml
 get:
   operationId: getObservationPdsLabel
+  x-implementation-phase: 2
   tags: [Observations]
   summary: Get the PDS label
   description: |

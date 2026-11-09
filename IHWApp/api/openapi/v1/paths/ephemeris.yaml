@@ -1,0 +1,30 @@
+get:
+  operationId: listEphemeris
+  x-implementation-phase: 2
+  tags: [Ephemeris]
+  summary: Query ephemeris by date range
+  parameters:
+    - $ref: ../components/parameters/limit.yaml
+    - $ref: ../components/parameters/offset.yaml
+    - $ref: ../components/parameters/fields.yaml
+    - name: start_date
+      in: query
+      description: Include entries on or after this UTC date.
+      schema: {type: string, format: date}
+    - name: end_date
+      in: query
+      description: Include entries on or before this UTC date.
+      schema: {type: string, format: date}
+    - name: comet
+      in: query
+      description: Filter by comet name; defaults to Halley.
+      schema: {type: string, enum: [Halley, Crommelin, GZ], default: Halley}
+  responses:
+    "200":
+      description: A page of ephemeris rows.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/EphemerisPage.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml

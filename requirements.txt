@@ -2,5 +2,10 @@ asgiref==3.11.1
 Django==6.0.4
 mysqlclient==2.2.8
 sqlparse==0.5.5
+djangorestframework==3.18.3
+django-filter==26.2
+django-cors-headers==4.9.0
+schemathesis==4.33.1
+PyYAML==6.0.3
 # Halley Tracker pinned to release tag v0.2.0 from its public repository.
 halley-tracker @ git+https://github.com/awarnock3/HalleyTracker.git@v0.2.0

@@ -1,9 +1,13 @@
 parameters:
   - $ref: ../components/parameters/observationId.yaml
+  - $ref: ../components/parameters/fields.yaml
+  - $ref: ../components/parameters/expand.yaml
 get:
   operationId: getObservation
+  x-implementation-phase: 1
   tags: [Observations]
   summary: Get one observation
+  description: Only observations with an associated archive file are exposed; otherwise returns `404`.
   responses:
     "200":
       description: The observation.
@@ -13,3 +17,5 @@ get:
             $ref: ../components/schemas/Observation.yaml
     "404":
       $ref: ../components/responses/NotFound.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml

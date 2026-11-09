@@ -1,5 +1,4 @@
 type: object
-required: [date, comet, r, delta, ra, decl]
 description: Row of `ihw_ephemeris`.
 properties:
   date: {type: string, format: date}

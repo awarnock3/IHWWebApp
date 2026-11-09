@@ -1,0 +1,14 @@
+get:
+  operationId: getStatsByNetwork
+  x-implementation-phase: 2
+  tags: [Statistics]
+  summary: Get statistics grouped by network
+  responses:
+    "200":
+      description: Observation, file, and observer counts grouped by network.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/StatsByNetwork.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml

@@ -1,0 +1,13 @@
+type: object
+required: [id]
+properties:
+  id: {type: integer, description: "`ihw_subnet.id`"}
+  code: {type: string, description: "`ihw_subnet.subnet`"}
+  name: {type: [string, "null"], description: "`ihw_subnet.subnet_name`"}
+  network:
+    $ref: NetworkRef.yaml
+  observation_count: {type: integer, minimum: 0, description: Count of observations with associated archive files.}
+  has_metadata_table: {type: boolean}
+  metadata_table:
+    type: [string, "null"]
+    description: Matching discipline metadata table, if one is mapped.

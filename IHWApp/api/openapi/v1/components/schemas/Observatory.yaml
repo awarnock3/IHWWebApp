@@ -1,0 +1,13 @@
+type: object
+required: [id]
+properties:
+  id: {type: integer, description: "`apx_ihw_obscodes.id`"}
+  system: {type: string, description: "IHW system/observatory code."}
+  observatory: {type: string}
+  location: {type: [string, "null"]}
+  instrument: {type: [string, "null"]}
+  longitude: {type: [number, "null"], description: "`lon`, degrees."}
+  latitude: {type: [number, "null"], description: "`lat`, degrees."}
+  subdiscipline: {type: [integer, "null"], description: "`ihw_subnet.id`."}
+  telescope: {type: [string, "null"]}
+  aperture: {type: [number, "null"]}

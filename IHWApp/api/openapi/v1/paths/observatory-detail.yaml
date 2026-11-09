@@ -1,0 +1,20 @@
+parameters:
+  - name: id
+    in: path
+    required: true
+    description: Observatory row ID (`apx_ihw_obscodes.id`).
+    schema: {type: integer, minimum: 1}
+get:
+  operationId: getObservatory
+  x-implementation-phase: 2
+  tags: [Observatories]
+  summary: Get one observatory code
+  responses:
+    "200":
+      description: Observatory code and location.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/Observatory.yaml
+    "404":
+      $ref: ../components/responses/NotFound.yaml

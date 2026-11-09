@@ -1,0 +1,13 @@
+type: object
+required: [interval, data]
+properties:
+  interval: {type: string, enum: [day, week, month]}
+  data:
+    type: array
+    items:
+      type: object
+      required: [date, observation_count, networks_active]
+      properties:
+        date: {type: string, format: date}
+        observation_count: {type: integer, minimum: 0, description: Count of observations with associated archive files.}
+        networks_active: {type: integer, minimum: 0}

@@ -1,0 +1,18 @@
+name: expand
+in: query
+x-implementation-phase: 2
+description: |
+  Comma-separated observation relations to include in each result. Supported
+  values are `metadata`, `ephemeris`, and `file`. An expanded relation with no
+  corresponding metadata or ephemeris row is returned as null; file is always
+  present for an observation exposed by this API. When combined with `fields`,
+  the projection controls which expanded relation properties are returned.
+  Unknown values return 400.
+schema:
+  type: array
+  items:
+    type: string
+    enum: [metadata, ephemeris, file]
+style: form
+explode: false
+example: [metadata, ephemeris]

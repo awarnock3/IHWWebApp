@@ -1,0 +1,20 @@
+type: object
+required: [networks]
+properties:
+  networks:
+    type: array
+    items:
+      type: object
+      required: [network, observation_count, file_count, observer_count, date_range]
+      properties:
+        network:
+          $ref: NetworkRef.yaml
+        observation_count: {type: integer, minimum: 0, description: Count of observations with associated archive files.}
+        file_count: {type: integer, minimum: 0}
+        observer_count: {type: integer, minimum: 0}
+        date_range:
+          type: object
+          required: [first, last]
+          properties:
+            first: {type: [string, "null"], format: date}
+            last: {type: [string, "null"], format: date}

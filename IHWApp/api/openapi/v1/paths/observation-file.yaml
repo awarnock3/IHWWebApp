@@ -2,6 +2,7 @@ parameters:
   - $ref: ../components/parameters/observationId.yaml
 get:
   operationId: getObservationFile
+  x-implementation-phase: 1
   tags: [Observations]
   summary: Get the archive file record
   description: |
