@@ -8,9 +8,12 @@ def get_observation_queryset(
     start_date=None,
     end_date=None,
     network_ids=None,
+    network_codes=None,
+    subnet_code=None,
     observer=None,
     min_solar_distance=None,
     max_solar_distance=None,
+    file_type=None,
 ):
     queryset = (
         IdxMetaCommon.objects
@@ -24,8 +27,14 @@ def get_observation_queryset(
         queryset = queryset.filter(date_obs__date__lte=end_date)
     if network_ids is not None:
         queryset = queryset.filter(network_id__in=network_ids)
+    if network_codes is not None:
+        queryset = queryset.filter(network__discipline__in=network_codes)
+    if subnet_code:
+        queryset = queryset.filter(idxfileid__subnet__subnet=subnet_code)
     if observer:
         queryset = queryset.filter(observer__icontains=observer)
+    if file_type:
+        queryset = queryset.filter(idxfileid__type__iexact=file_type)
 
     if min_solar_distance not in (None, '') or max_solar_distance not in (None, ''):
         ephemeris_filter = IhwEphemeris.objects.filter(

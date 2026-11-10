@@ -19,7 +19,7 @@ The JSON examples in the endpoint sections below were drafted before checking `c
 
 | Draft assumption | Actual schema | Spec decision |
 |------------------|---------------|---------------|
-| `network` as code string (`AMSN`) | `ihw_network` has `id`, `netnum`, `discipline` (short code), `name` | `network` filter takes integer IDs, as the web search does; responses return `{id, code, name}` |
+| `network` as code string (`AMSN`) | `ihw_network` has `id`, `netnum`, `discipline` (short code), `name` | Observation `network` filter takes discipline codes such as `LSPN`; HTML search continues to use IDs. Responses return `{id, code, name}` |
 | Several files per observation | `idx_meta_common.idxfileid` is one nullable FK; a file can serve many observations | `GET /observations/{id}/file/` (singular); download endpoint dropped |
 | `observatory_id`, `created_at`, `updated_at` on observation | Not on `idx_meta_common` | Removed from MVP; observatories deferred to Phase 2 |
 | Ephemeris: `heliocentric_distance`, `phase_angle`, `ecliptic_*` | `ihw_ephemeris`: `r`, `delta`, `ra`, `decl`, `theta`, `beta`, `moon`, `psang`, `psamv`, ... matched by UTC date and `comet='Halley'` | Spec uses the real column names; no phase angle or ecliptic coordinates |
@@ -103,7 +103,7 @@ All paginated list endpoints support:
 | `limit` | integer | Results per page (default: 50, max: 100) |
 | `offset` | integer | Skip N results (for pagination) |
 
-`ordering` and resource filters are operation-specific. For observations, `network` is a comma-separated list of integer `ihw_network.id` values, `subnet` is an exact `ihw_subnet.subnet` code, and when both are supplied the filters combine with AND. The API names are stable and may differ from the HTML search query-string names; the implementation maps both interfaces onto shared queryset semantics.
+`ordering` and resource filters are operation-specific. For observations, `network` is a comma-separated list of `ihw_network.discipline` codes, `subnet` is an exact `ihw_subnet.subnet` code, and when both are supplied the filters combine with AND. The API names are stable and may differ from the HTML search query-string names; the implementation maps both interfaces onto shared queryset semantics.
 
 The `fields` parameter selects top-level properties on each paged result item; it does not change the pagination envelope, unknown properties return `400`, and `id` remains when the item schema defines it. On observation list/detail operations, `expand` accepts `metadata`, `ephemeris`, and `file`; missing metadata or ephemeris rows are represented as `null`, while file expansion is always present for an exposed observation. If both parameters are supplied, `fields` controls which properties (including expansions) are returned. These query features are contracted in v1 and scheduled for Phase 2.
 
@@ -123,7 +123,7 @@ GET /api/v1/observations/
 |-----------|------|-------------|---------|
 | `start_date` | ISO 8601 | Observations on or after this date | `1985-12-01` |
 | `end_date` | ISO 8601 | Observations on or before this date | `1986-01-15` |
-| `network` | integer or comma-separated integers | Filter by `ihw_network.id` | `1` |
+| `network` | string or comma-separated strings | Filter by network discipline code (`ihw_network.discipline`) | `LSPN` |
 | `subnet` | string | Exact `ihw_subnet.subnet` code; combined with `network` using AND | `AMV` |
 | `observer` | string | Filter by observer name (partial match) | `Smith` |
 | `min_solar_distance` | float | Minimum heliocentric distance (AU) | `0.5` |
@@ -740,13 +740,14 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [x] Serve bundled spec at `/api/v1/openapi.yaml|json` and Swagger UI/Redoc at `/api/v1/docs/`, `/api/v1/redoc/` (vendored static files)
 - [x] Read-only serializers + views for observations (list, detail, metadata, per-observation ephemeris and file) over `IdxMetaCommon`
 - [x] Share underlying observation queryset/filter semantics with `search.views.SearchResultsView` in a common module; keep stable API parameter names and translate them internally rather than changing the HTML UI query-string names
-- [ ] API observation filters: network ID(s), exact subnet code, dates, observer, heliocentric-distance range, file type; `network` and `subnet` combine with AND
-- [ ] `LimitOffsetPagination` (default 50, max 100), `ordering`
+- [x] API observation filters: network discipline code(s), exact subnet code, dates, observer, heliocentric-distance range, file type; `network` and `subnet` combine with AND
+- [x] `LimitOffsetPagination` (default 50, max 100), `ordering`
 - [ ] Custom exception handler emitting the spec's `Error` schema
 - [ ] CORS (GET/OPTIONS only)
 - [ ] Contract tests: test implemented operations against their OpenAPI schemas plus hand-written golden/filter-parity tests; test unimplemented future operations only after their mapped phase lands
 
 ### Phase 2: Extended Features
+- [ ] Add public API discovery endpoints (`GET /identity`, `GET /help`) to the OpenAPI contract and Django API
 - [ ] Networks, subnets, observatories, observers endpoints
 - [ ] Date-range and single-date ephemeris endpoints (reuse `IhwEphemeris`; distinct from Phase 1 per-observation ephemeris)
 - [ ] Statistics endpoints (cached aggregates)

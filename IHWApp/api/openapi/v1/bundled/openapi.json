@@ -104,19 +104,20 @@
           {
             "name": "network",
             "in": "query",
-            "description": "Comma-separated network IDs (`ihw_network.id`). Combined with `subnet` using AND.",
+            "description": "Comma-separated network discipline codes (`ihw_network.discipline`), such as `LSPN`. Case-insensitive; combined with `subnet` using AND.",
             "style": "form",
             "explode": false,
             "schema": {
               "type": "array",
               "items": {
-                "type": "integer",
-                "minimum": 1
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8
               }
             },
             "example": [
-              1,
-              4
+              "LSPN",
+              "AMAT"
             ]
           },
           {

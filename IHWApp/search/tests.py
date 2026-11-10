@@ -1,10 +1,12 @@
 """
 Unit tests for search forms and views
 """
-from django.test import TestCase, Client, override_settings
+from django.db import connection
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from datetime import date
 from pathlib import Path
+from core.models import IhwNetwork
 from search.forms import ObservationSearchForm
 from unittest.mock import patch, MagicMock
 from types import SimpleNamespace
@@ -93,9 +95,21 @@ class ObservationSearchFormTest(TestCase):
         self.assertEqual(form.cleaned_data['end_date'], date(1986, 2, 9))
 
 
-class SearchViewTest(TestCase):
+class SearchViewTest(TransactionTestCase):
     """Tests for search views"""
-    
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        with connection.schema_editor() as editor:
+            editor.create_model(IhwNetwork)
+
+    @classmethod
+    def tearDownClass(cls):
+        with connection.schema_editor() as editor:
+            editor.delete_model(IhwNetwork)
+        super().tearDownClass()
+
     def setUp(self):
         """Set up test client"""
         self.client = Client()

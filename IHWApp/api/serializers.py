@@ -16,6 +16,49 @@ from core.models import (
 )
 
 
+class ObservationFilterSerializer(serializers.Serializer):
+    ordering = serializers.ChoiceField(
+        choices=('date_obs', '-date_obs', 'observer', '-observer'),
+        default='-date_obs',
+    )
+    start_date = serializers.DateField(required=False)
+    end_date = serializers.DateField(required=False)
+    network = serializers.CharField(required=False)
+    subnet = serializers.CharField(required=False, max_length=16)
+    observer = serializers.CharField(required=False, max_length=64)
+    min_solar_distance = serializers.FloatField(required=False, min_value=0)
+    max_solar_distance = serializers.FloatField(required=False, min_value=0)
+    file_type = serializers.CharField(required=False, max_length=16)
+
+    def validate_network(self, value):
+        parts = [part.strip() for part in value.split(',')]
+        if not parts or any(not part for part in parts):
+            raise serializers.ValidationError(
+                'Enter one or more comma-separated network codes.',
+            )
+        if any(len(part) > 8 for part in parts):
+            raise serializers.ValidationError(
+                'Network codes must be 8 characters or fewer.',
+            )
+        return [part.upper() for part in parts]
+
+    def validate(self, attrs):
+        start_date = attrs.get('start_date')
+        end_date = attrs.get('end_date')
+        if start_date is not None and end_date is not None and start_date > end_date:
+            raise serializers.ValidationError({
+                'end_date': 'Must be on or after start_date.',
+            })
+
+        minimum = attrs.get('min_solar_distance')
+        maximum = attrs.get('max_solar_distance')
+        if minimum is not None and maximum is not None and minimum > maximum:
+            raise serializers.ValidationError({
+                'max_solar_distance': 'Must be greater than or equal to min_solar_distance.',
+            })
+        return attrs
+
+
 class NetworkReferenceSerializer(serializers.ModelSerializer):
     code = serializers.CharField(source='discipline')
 

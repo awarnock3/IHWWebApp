@@ -116,6 +116,171 @@ class ObservationAPITests(TransactionTestCase):
         self.assertEqual(result['file_type'], 'FITS')
         self.assertIsNone(result['solar_distance'])
 
+    def test_list_applies_contract_observation_filters(self):
+        IhwEphemeris.objects.create(
+            comet='Halley',
+            fileid=self.archive_file,
+            date=date(1985, 12, 7),
+            r=Decimal('1.25'),
+        )
+        matching_filters = {
+            'start_date': '1985-12-07',
+            'end_date': '1985-12-07',
+            'network': 'AMAT',
+            'subnet': 'AMV',
+            'observer': 'test observer',
+            'min_solar_distance': '1.0',
+            'max_solar_distance': '1.5',
+            'file_type': 'fits',
+        }
+        response = self.client.get(
+            '/api/v1/observations/',
+            matching_filters,
+            HTTP_HOST='localhost',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 1)
+
+        nonmatching_filters = (
+            {'start_date': '1985-12-08'},
+            {'end_date': '1985-12-06'},
+            {'network': 'UNKNOWN'},
+            {'subnet': 'AMDR'},
+            {'observer': 'missing observer'},
+            {'min_solar_distance': '2.0'},
+            {'max_solar_distance': '1.0'},
+            {'file_type': 'PDS'},
+        )
+        for filters in nonmatching_filters:
+            with self.subTest(filters=filters):
+                response = self.client.get(
+                    '/api/v1/observations/',
+                    filters,
+                    HTTP_HOST='localhost',
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['count'], 0)
+
+    def test_list_rejects_malformed_network_filter(self):
+        response = self.client.get(
+            '/api/v1/observations/',
+            {'network': 'not-an-id'},
+            HTTP_HOST='localhost',
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_list_filters_by_network_discipline_code(self):
+        network = IhwNetwork.objects.create(
+            id=2,
+            netnum=2,
+            discipline='LSPN',
+            name='Large-Scale Phenomena',
+        )
+        subnet = IhwSubnet.objects.create(
+            subnet='LSPN',
+            subnet_name='Large-Scale Phenomena',
+            discipline=network,
+        )
+        archive_file = IhwFiles.objects.create(
+            fileid=2,
+            filename='large-scale.fit',
+            subnet=subnet,
+            type='FITS',
+            arch_ver='1',
+            digest='b' * 32,
+            filesize=456,
+        )
+        observation = IdxMetaCommon.objects.create(
+            network=network,
+            date_obs=datetime(1986, 1, 1, tzinfo=timezone.utc),
+            net_num=2,
+            syscode='LSPN01',
+            observer='Network Code Test',
+            note_flag=0,
+            object='Halley',
+            idxfileid=archive_file,
+            linenum=1,
+        )
+
+        response = self.client.get(
+            '/api/v1/observations/',
+            {'network': 'LSPN'},
+            HTTP_HOST='localhost',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 1)
+        self.assertEqual(response.json()['results'][0]['id'], observation.pk)
+
+    def test_list_applies_ordering_and_rejects_unsupported_fields(self):
+        IdxMetaCommon.objects.create(
+            network=self.network,
+            date_obs=datetime(1985, 12, 6, tzinfo=timezone.utc),
+            net_num=9,
+            syscode='SYS03',
+            observer='Alpha',
+            note_flag=0,
+            object='Halley',
+            idxfileid=self.archive_file,
+            linenum=12,
+        )
+        IdxMetaCommon.objects.create(
+            network=self.network,
+            date_obs=datetime(1985, 12, 9, tzinfo=timezone.utc),
+            net_num=10,
+            syscode='SYS04',
+            observer='Zulu',
+            note_flag=0,
+            object='Halley',
+            idxfileid=self.archive_file,
+            linenum=13,
+        )
+
+        response = self.client.get(
+            '/api/v1/observations/',
+            {'ordering': 'observer'},
+            HTTP_HOST='localhost',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item['observer'] for item in response.json()['results']],
+            ['Alpha', 'Test Observer', 'Zulu'],
+        )
+
+        response = self.client.get(
+            '/api/v1/observations/',
+            {'ordering': 'unsupported'},
+            HTTP_HOST='localhost',
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_list_supports_limit_offset_pagination(self):
+        for linenum, observer in ((12, 'Second'), (13, 'Third')):
+            IdxMetaCommon.objects.create(
+                network=self.network,
+                date_obs=datetime(1985, 12, linenum - 5, tzinfo=timezone.utc),
+                net_num=linenum,
+                syscode=f'SYS{linenum}',
+                observer=observer,
+                note_flag=0,
+                object='Halley',
+                idxfileid=self.archive_file,
+                linenum=linenum,
+            )
+
+        response = self.client.get(
+            '/api/v1/observations/',
+            {'limit': 1, 'offset': 1},
+            HTTP_HOST='localhost',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 3)
+        self.assertEqual(len(response.json()['results']), 1)
+        self.assertIsNotNone(response.json()['next'])
+        self.assertIsNotNone(response.json()['previous'])
+
     def test_shared_observation_queryset_applies_common_search_filters(self):
         from core.observation_queries import get_observation_queryset
 
