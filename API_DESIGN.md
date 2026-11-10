@@ -744,7 +744,7 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [x] `LimitOffsetPagination` (default 50, max 100), `ordering`
 - [x] Custom exception handler emitting the spec's `Error` schema
 - [x] API GET routes accept URLs with or without a trailing slash (no redirect)
-- [ ] CORS (GET/OPTIONS only)
+- [x] CORS (GET/OPTIONS only)
 - [ ] Contract tests: test implemented operations against their OpenAPI schemas plus hand-written golden/filter-parity tests; test unimplemented future operations only after their mapped phase lands
 
 ### Phase 2: Extended Features

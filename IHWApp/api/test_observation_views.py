@@ -116,6 +116,22 @@ class ObservationAPITests(TransactionTestCase):
         self.assertEqual(result['file_type'], 'FITS')
         self.assertIsNone(result['solar_distance'])
 
+    def test_cors_allows_get_and_options_on_api_only(self):
+        response = self.client.get(
+            '/api/v1/observations/', HTTP_ORIGIN='https://example.org'
+        )
+        self.assertEqual(response['Access-Control-Allow-Origin'], '*')
+
+        preflight = self.client.options(
+            '/api/v1/observations/',
+            HTTP_ORIGIN='https://example.org',
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD='GET',
+        )
+        self.assertEqual(preflight['Access-Control-Allow-Methods'], 'GET, OPTIONS')
+
+        html = self.client.get('/search/', HTTP_ORIGIN='https://example.org')
+        self.assertNotIn('Access-Control-Allow-Origin', html)
+
     def test_api_get_routes_accept_optional_trailing_slashes(self):
         IdxMetaAmvis.objects.create(
             meta_common=self.observation,
