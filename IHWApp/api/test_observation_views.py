@@ -1,8 +1,10 @@
+import json
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import jsonschema_rs
 from django.db import connection
 from django.test import RequestFactory, TransactionTestCase, override_settings
 
@@ -17,6 +19,9 @@ from core.models import (
     IhwSubnet,
 )
 from search.views import SearchResultsView
+
+
+SPEC_PATH = Path(__file__).parent / 'openapi' / 'v1' / 'bundled' / 'openapi.json'
 
 
 class ObservationAPITests(TransactionTestCase):
@@ -380,6 +385,42 @@ class ObservationAPITests(TransactionTestCase):
             self.observation.pk,
         ])
 
+    def test_api_and_html_search_return_the_same_observations(self):
+        IhwEphemeris.objects.create(
+            comet='Halley',
+            fileid=self.archive_file,
+            date=date(1985, 12, 7),
+            r=Decimal('1.25'),
+        )
+        api = self.client.get(
+            '/api/v1/observations/',
+            {
+                'start_date': '1985-12-07',
+                'end_date': '1985-12-08',
+                'network': 'AMAT',
+                'observer': 'test',
+                'min_solar_distance': '1.0',
+                'max_solar_distance': '1.5',
+            },
+            HTTP_HOST='localhost',
+        )
+        request = RequestFactory().get('/search/results/', {
+            'start_date': '1985-12-07',
+            'end_date': '1985-12-08',
+            'networks': str(self.network.pk),
+            'observer': 'test',
+            'min_solar_dist': '1.0',
+            'max_solar_dist': '1.5',
+        })
+        view = SearchResultsView()
+        view.setup(request)
+
+        self.assertEqual(api.status_code, 200)
+        self.assertEqual(
+            sorted(r['id'] for r in api.json()['results']),
+            sorted(view.get_base_queryset().values_list('pk', flat=True)),
+        )
+
     def test_detail_returns_common_observation_fields(self):
         response = self.client.get(
             f'/api/v1/observations/{self.observation.pk}/',
@@ -516,3 +557,43 @@ class ObservationAPITests(TransactionTestCase):
             'records/first',
             'records/second',
         ])
+
+    def assert_matches_contract(self, url, template, status):
+        spec = json.loads(SPEC_PATH.read_text())
+        response = self.client.get(url, HTTP_HOST='localhost')
+        self.assertEqual(response.status_code, status)
+
+        declared = spec['paths'][template]['get']['responses'][str(status)]
+        if '$ref' in declared:
+            declared = spec['components']['responses'][declared['$ref'].split('/')[-1]]
+        schema = declared['content']['application/json']['schema']
+        validator = jsonschema_rs.validator_for(
+            {**schema, 'components': spec['components']}
+        )
+        errors = [str(error) for error in validator.iter_errors(response.json())]
+        self.assertEqual(errors, [], url)
+
+    def test_implemented_operations_match_openapi_responses(self):
+        IdxMetaAmvis.objects.create(
+            meta_common=self.observation, magnitude=Decimal('5.1'),
+        )
+        IhwEphemeris.objects.create(
+            comet='Halley',
+            fileid=self.archive_file,
+            date=date(1985, 12, 7),
+            r=Decimal('1.25'),
+        )
+        base = '/api/v1/observations/'
+        pk = self.observation.pk
+        cases = [
+            (base, '/observations/', 200),
+            (f'{base}?ordering=bogus', '/observations/', 400),
+            (f'{base}{pk}/', '/observations/{id}/', 200),
+            (f'{base}{self.fileless_observation.pk}/', '/observations/{id}/', 404),
+            (f'{base}{pk}/metadata/', '/observations/{id}/metadata/', 200),
+            (f'{base}{pk}/ephemeris/', '/observations/{id}/ephemeris/', 200),
+            (f'{base}{pk}/file/', '/observations/{id}/file/', 200),
+        ]
+        for url, template, status in cases:
+            with self.subTest(url=url):
+                self.assert_matches_contract(url, template, status)
