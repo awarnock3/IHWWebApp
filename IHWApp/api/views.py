@@ -1,6 +1,5 @@
 from pathlib import Path
 
-from django.db.models import OuterRef, Subquery
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.http import HttpResponse
@@ -10,11 +9,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.models import (
-    IdxMetaCommon,
-    IhwEphemeris,
-    get_discipline_metadata,
-)
+from core.models import IhwEphemeris, get_discipline_metadata
+from core.observation_queries import get_observation_queryset
 from .serializers import (
     ArchiveFileSerializer,
     EphemerisSerializer,
@@ -32,26 +28,13 @@ class ObservationPagination(LimitOffsetPagination):
     max_limit = 100
 
 
-def file_backed_observations():
-    ephemeris = IhwEphemeris.objects.filter(
-        date=OuterRef('date_obs__date'),
-        comet='Halley',
-    ).values('r')[:1]
-    return (
-        IdxMetaCommon.objects
-        .filter(idxfileid__isnull=False)
-        .select_related('network', 'idxfileid', 'idxfileid__subnet')
-        .annotate(solar_distance=Subquery(ephemeris))
-    )
-
-
 class ObservationListView(ListAPIView):
     permission_classes = (AllowAny,)
     pagination_class = ObservationPagination
     serializer_class = ObservationSummarySerializer
 
     def get_queryset(self):
-        return file_backed_observations()
+        return get_observation_queryset()
 
 
 class ObservationDetailView(RetrieveAPIView):
@@ -59,11 +42,11 @@ class ObservationDetailView(RetrieveAPIView):
     serializer_class = ObservationSerializer
 
     def get_queryset(self):
-        return file_backed_observations()
+        return get_observation_queryset()
 
 
 def get_file_backed_observation(pk):
-    return get_object_or_404(file_backed_observations(), pk=pk)
+    return get_object_or_404(get_observation_queryset(), pk=pk)
 
 
 class ObservationMetadataView(APIView):

@@ -5,11 +5,12 @@ from pathlib import Path
 import os
 from django.views.generic import FormView, ListView, DetailView, TemplateView
 from django.conf import settings
-from django.db.models import Q, F, OuterRef, Subquery, Exists
+from django.db.models import Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
-from core.models import IdxMetaCommon, IhwEphemeris, IhwFiles, IhwFileFilepath, IhwFilepath
+from core.models import IdxMetaCommon, IhwFiles, IhwFileFilepath, IhwFilepath
+from core.observation_queries import get_observation_queryset
 from core.fits_utils import read_fits_header, format_header_for_display, get_header_summary
 from core.archive_utils import is_archive_available, find_fits_header_file, find_pds_label_file
 from .forms import ObservationSearchForm
@@ -126,96 +127,28 @@ class SearchResultsView(ListView):
     
     def get_base_queryset(self):
         """Get base queryset with all filters applied"""
-        # Exclude observations with NULL idxfileid (deleted files)
-        queryset = IdxMetaCommon.objects.exclude(idxfileid__isnull=True)
-        
-        queryset = queryset.select_related(
-            'network', 'idxfileid', 'idxfileid__subnet'
-        )
-        
         # Date range filter (required)
         start_date = self.request.GET.get('start_date')
         end_date = self.request.GET.get('end_date')
-        
-        if start_date and end_date:
-            queryset = queryset.filter(
-                date_obs__date__gte=start_date,
-                date_obs__date__lte=end_date
-            )
-        
+
         # Network filter (optional)
         networks = self.request.GET.get('networks')
+        network_ids = None
         if networks:
             network_ids = [int(n) for n in networks.split(',') if n.isdigit()]
-            queryset = queryset.filter(network_id__in=network_ids)
-        
-        # Observer filter (optional)
-        observer = self.request.GET.get('observer')
-        if observer:
-            queryset = queryset.filter(observer__icontains=observer)
-        
-        # Solar distance filter (optional)
-        min_solar_dist = self.request.GET.get('min_solar_dist')
-        max_solar_dist = self.request.GET.get('max_solar_dist')
-        
-        if min_solar_dist or max_solar_dist:
-            # Need to join with ephemeris table for filtering
-            from django.db.models import Exists, OuterRef
-            
-            ephemeris_filter = IhwEphemeris.objects.filter(
-                date=OuterRef('date_obs__date'),
-                comet='Halley'
-            )
-            
-            if min_solar_dist:
-                try:
-                    ephemeris_filter = ephemeris_filter.filter(r__gte=float(min_solar_dist))
-                except (ValueError, TypeError):
-                    pass
-            
-            if max_solar_dist:
-                try:
-                    ephemeris_filter = ephemeris_filter.filter(r__lte=float(max_solar_dist))
-                except (ValueError, TypeError):
-                    pass
-            
-            queryset = queryset.filter(Exists(ephemeris_filter))
-        
-        return queryset
-    
+
+        return get_observation_queryset(
+            start_date=start_date if start_date and end_date else None,
+            end_date=end_date if start_date and end_date else None,
+            network_ids=network_ids,
+            observer=self.request.GET.get('observer'),
+            min_solar_distance=self.request.GET.get('min_solar_dist'),
+            max_solar_distance=self.request.GET.get('max_solar_dist'),
+        )
+
     def get_queryset(self):
         """Get queryset with ephemeris data preloaded to avoid N+1 queries"""
-        queryset = self.get_base_queryset()
-        
-        # Preload ephemeris data using subquery to avoid N+1
-        # Find ephemeris entry matching observation date
-        ephemeris_subquery = IhwEphemeris.objects.filter(
-            date=OuterRef('date_obs__date'),
-            comet='Halley'
-        ).values('ra')[:1]
-        
-        queryset = queryset.annotate(
-            ephemeris_ra=Subquery(
-                IhwEphemeris.objects.filter(
-                    date=OuterRef('date_obs__date'),
-                    comet='Halley'
-                ).values('ra')[:1]
-            ),
-            ephemeris_decl=Subquery(
-                IhwEphemeris.objects.filter(
-                    date=OuterRef('date_obs__date'),
-                    comet='Halley'
-                ).values('decl')[:1]
-            ),
-            ephemeris_r=Subquery(
-                IhwEphemeris.objects.filter(
-                    date=OuterRef('date_obs__date'),
-                    comet='Halley'
-                ).values('r')[:1]
-            ),
-        )
-        
-        return queryset.order_by('-date_obs')
+        return self.get_base_queryset().order_by('-date_obs')
     
     def get(self, request, *args, **kwargs):
         """Handle both HTML and JSON requests for DataTables"""

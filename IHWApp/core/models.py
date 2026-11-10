@@ -127,14 +127,14 @@ class IhwFiles(models.Model):
 
 
 class IhwFileFilepath(models.Model):
-    """Junction table linking files to their directory locations"""
-    fileid = models.ForeignKey(IhwFiles, models.DO_NOTHING, db_column='fileid', primary_key=True)
+    """Content-to-path link; the database enforces a unique file/path pair."""
+    pk = models.CompositePrimaryKey('fileid', 'filepathid')
+    fileid = models.ForeignKey(IhwFiles, models.DO_NOTHING, db_column='fileid')
     filepathid = models.ForeignKey(IhwFilepath, models.DO_NOTHING, db_column='filepathid')
 
     class Meta:
         managed = False
         db_table = 'ihw_file_filepath'
-        unique_together = (('fileid', 'filepathid'),)
         db_table_comment = 'Utility link table between files and file paths'
 
 

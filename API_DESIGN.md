@@ -739,7 +739,7 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [x] Mount `path('api/v1/', include('api.urls'))` in `IHWApp/urls.py`
 - [x] Serve bundled spec at `/api/v1/openapi.yaml|json` and Swagger UI/Redoc at `/api/v1/docs/`, `/api/v1/redoc/` (vendored static files)
 - [x] Read-only serializers + views for observations (list, detail, metadata, per-observation ephemeris and file) over `IdxMetaCommon`
-- [ ] Share underlying observation queryset/filter semantics with `search.views.SearchResultsView` in a common module; keep stable API parameter names and translate them internally rather than changing the HTML UI query-string names
+- [x] Share underlying observation queryset/filter semantics with `search.views.SearchResultsView` in a common module; keep stable API parameter names and translate them internally rather than changing the HTML UI query-string names
 - [ ] API observation filters: network ID(s), exact subnet code, dates, observer, heliocentric-distance range, file type; `network` and `subnet` combine with AND
 - [ ] `LimitOffsetPagination` (default 50, max 100), `ordering`
 - [ ] Custom exception handler emitting the spec's `Error` schema

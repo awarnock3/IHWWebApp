@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from django.db import connection
-from django.test import TransactionTestCase, override_settings
+from django.test import RequestFactory, TransactionTestCase, override_settings
 
 from core.models import (
     IdxMetaAmvis,
@@ -16,6 +16,7 @@ from core.models import (
     IhwNetwork,
     IhwSubnet,
 )
+from search.views import SearchResultsView
 
 
 class ObservationAPITests(TransactionTestCase):
@@ -114,6 +115,56 @@ class ObservationAPITests(TransactionTestCase):
         self.assertEqual(result['file_id'], self.archive_file.pk)
         self.assertEqual(result['file_type'], 'FITS')
         self.assertIsNone(result['solar_distance'])
+
+    def test_shared_observation_queryset_applies_common_search_filters(self):
+        from core.observation_queries import get_observation_queryset
+
+        IhwEphemeris.objects.create(
+            comet='Halley',
+            fileid=self.archive_file,
+            date=date(1985, 12, 7),
+            r=Decimal('1.25'),
+        )
+
+        observations = get_observation_queryset(
+            start_date=date(1985, 12, 7),
+            end_date=date(1985, 12, 7),
+            network_ids=[self.network.pk],
+            observer='test observer',
+            min_solar_distance=1.0,
+            max_solar_distance=1.5,
+        )
+
+        self.assertEqual(list(observations.values_list('pk', flat=True)), [
+            self.observation.pk,
+        ])
+
+    def test_html_search_retains_its_existing_filter_parameter_names(self):
+        IhwEphemeris.objects.create(
+            comet='Halley',
+            fileid=self.archive_file,
+            date=date(1985, 12, 7),
+            r=Decimal('1.25'),
+        )
+        request = RequestFactory().get(
+            '/search/results/',
+            {
+                'start_date': '1985-12-07',
+                'end_date': '1985-12-07',
+                'networks': str(self.network.pk),
+                'observer': 'test observer',
+                'min_solar_dist': '1.0',
+                'max_solar_dist': '1.5',
+            },
+        )
+        view = SearchResultsView()
+        view.setup(request)
+
+        observations = view.get_base_queryset()
+
+        self.assertEqual(list(observations.values_list('pk', flat=True)), [
+            self.observation.pk,
+        ])
 
     def test_detail_returns_common_observation_fields(self):
         response = self.client.get(
@@ -221,3 +272,24 @@ class ObservationAPITests(TransactionTestCase):
         self.assertTrue(response.json()['archive_available'])
         self.assertTrue(response.json()['has_fits_header'])
         self.assertTrue(response.json()['has_pds_label'])
+
+    def test_file_link_table_allows_multiple_paths_for_one_file(self):
+        first_path = IhwFilepath.objects.create(dirpath='records/first')
+        second_path = IhwFilepath.objects.create(dirpath='records/second')
+        IhwFileFilepath.objects.create(
+            fileid=self.archive_file,
+            filepathid=first_path,
+        )
+        IhwFileFilepath.objects.create(
+            fileid=self.archive_file,
+            filepathid=second_path,
+        )
+
+        paths = IhwFileFilepath.objects.filter(
+            fileid=self.archive_file,
+        ).order_by('filepathid_id')
+
+        self.assertEqual(list(paths.values_list('filepathid__dirpath', flat=True)), [
+            'records/first',
+            'records/second',
+        ])
