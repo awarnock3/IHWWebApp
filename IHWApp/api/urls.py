@@ -5,7 +5,7 @@ from . import views
 
 app_name = 'api'
 
-urlpatterns = [
+_canonical = [
     path('observations/', views.ObservationListView.as_view(), name='observation-list'),
     path(
         'observations/<int:pk>/',
@@ -32,3 +32,16 @@ urlpatterns = [
     path('docs/', views.swagger_docs, name='swagger-docs'),
     path('redoc/', views.redoc_docs, name='redoc-docs'),
 ]
+
+
+def _with_alternate_slash(patterns):
+    """Add the opposite trailing-slash form of each route so GETs never redirect."""
+    extra = []
+    for p in patterns:
+        route = str(p.pattern)
+        alt = route[:-1] if route.endswith('/') else route + '/'
+        extra.append(path(alt, p.callback, name=None))
+    return patterns + extra
+
+
+urlpatterns = _with_alternate_slash(_canonical)

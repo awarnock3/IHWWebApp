@@ -116,6 +116,35 @@ class ObservationAPITests(TransactionTestCase):
         self.assertEqual(result['file_type'], 'FITS')
         self.assertIsNone(result['solar_distance'])
 
+    def test_api_get_routes_accept_optional_trailing_slashes(self):
+        IdxMetaAmvis.objects.create(
+            meta_common=self.observation,
+            magnitude=Decimal('5.1'),
+        )
+        IhwEphemeris.objects.create(
+            comet='Halley',
+            fileid=self.archive_file,
+            date=date(1985, 12, 7),
+            r=Decimal('1.25'),
+        )
+        routes = (
+            '/api/v1/observations',
+            f'/api/v1/observations/{self.observation.pk}',
+            f'/api/v1/observations/{self.observation.pk}/metadata',
+            f'/api/v1/observations/{self.observation.pk}/ephemeris',
+            f'/api/v1/observations/{self.observation.pk}/file',
+            '/api/v1/openapi.yaml',
+            '/api/v1/openapi.json',
+            '/api/v1/docs',
+            '/api/v1/redoc',
+        )
+
+        for route in routes:
+            for url in (route, f'{route}/'):
+                with self.subTest(url=url):
+                    response = self.client.get(url, HTTP_HOST='localhost')
+                    self.assertEqual(response.status_code, 200)
+
     def test_list_applies_contract_observation_filters(self):
         IhwEphemeris.objects.create(
             comet='Halley',
@@ -169,6 +198,10 @@ class ObservationAPITests(TransactionTestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+        error = response.json().get('error', {})
+        self.assertEqual(error.get('code'), 'invalid_parameter')
+        self.assertEqual(error.get('status'), 400)
+        self.assertIsInstance(error.get('message'), str)
 
     def test_list_filters_by_network_discipline_code(self):
         network = IhwNetwork.objects.create(
@@ -348,6 +381,9 @@ class ObservationAPITests(TransactionTestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+        error = response.json().get('error', {})
+        self.assertEqual(error.get('code'), 'not_found')
+        self.assertEqual(error.get('status'), 404)
 
     def test_metadata_returns_discipline_fields_without_internal_keys(self):
         IdxMetaAmvis.objects.create(
@@ -374,6 +410,9 @@ class ObservationAPITests(TransactionTestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+        error = response.json().get('error', {})
+        self.assertEqual(error.get('code'), 'not_found')
+        self.assertEqual(error.get('status'), 404)
 
     def test_observation_ephemeris_is_matched_by_date(self):
         IhwEphemeris.objects.create(
@@ -399,6 +438,9 @@ class ObservationAPITests(TransactionTestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+        error = response.json().get('error', {})
+        self.assertEqual(error.get('code'), 'not_found')
+        self.assertEqual(error.get('status'), 404)
 
     @override_settings(IHW_ARCHIVE_ROOT='/path/that/does/not/exist')
     def test_file_endpoint_returns_file_record_and_unavailable_archive_status(self):

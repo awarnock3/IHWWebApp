@@ -742,7 +742,8 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [x] Share underlying observation queryset/filter semantics with `search.views.SearchResultsView` in a common module; keep stable API parameter names and translate them internally rather than changing the HTML UI query-string names
 - [x] API observation filters: network discipline code(s), exact subnet code, dates, observer, heliocentric-distance range, file type; `network` and `subnet` combine with AND
 - [x] `LimitOffsetPagination` (default 50, max 100), `ordering`
-- [ ] Custom exception handler emitting the spec's `Error` schema
+- [x] Custom exception handler emitting the spec's `Error` schema
+- [x] API GET routes accept URLs with or without a trailing slash (no redirect)
 - [ ] CORS (GET/OPTIONS only)
 - [ ] Contract tests: test implemented operations against their OpenAPI schemas plus hand-written golden/filter-parity tests; test unimplemented future operations only after their mapped phase lands
 

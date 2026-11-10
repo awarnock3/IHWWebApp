@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.http import HttpResponse
 from rest_framework.generics import ListAPIView, RetrieveAPIView
+from rest_framework.exceptions import NotFound
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -69,10 +70,7 @@ class ObservationMetadataView(APIView):
         observation = get_file_backed_observation(pk)
         metadata = get_discipline_metadata(observation)
         if metadata is None:
-            return Response(
-                {'detail': 'Discipline-specific metadata was not found.'},
-                status=404,
-            )
+            raise NotFound('Discipline-specific metadata was not found.')
         return Response(ObservationMetadataSerializer(metadata).data)
 
 
@@ -83,10 +81,7 @@ class ObservationEphemerisView(APIView):
         observation = get_file_backed_observation(pk)
         ephemeris = IhwEphemeris.for_date(observation.date_obs)
         if ephemeris is None:
-            return Response(
-                {'detail': 'Ephemeris data was not found.'},
-                status=404,
-            )
+            raise NotFound('Ephemeris data was not found.')
         return Response(EphemerisSerializer(ephemeris).data)
 
 
