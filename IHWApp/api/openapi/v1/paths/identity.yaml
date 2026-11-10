@@ -1,0 +1,15 @@
+get:
+  operationId: getIdentity
+  x-implementation-phase: 2
+  tags: [Discovery]
+  summary: Identify the API
+  description: |
+    Returns the API name, version, license, and links to its machine-readable
+    contract and interactive documentation. Does not touch the database.
+  responses:
+    "200":
+      description: API identity.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/Identity.yaml

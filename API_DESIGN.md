@@ -748,7 +748,7 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [x] Contract tests: test implemented operations against their OpenAPI schemas plus hand-written golden/filter-parity tests; test unimplemented future operations only after their mapped phase lands
 
 ### Phase 2: Extended Features
-- [ ] Add public API discovery endpoints (`GET /identity`, `GET /help`) to the OpenAPI contract and Django API
+- [x] Add public API discovery endpoints (`GET /identity`, `GET /help`) to the OpenAPI contract and Django API
 - [ ] Networks, subnets, observatories, observers endpoints
 - [ ] Date-range and single-date ephemeris endpoints (reuse `IhwEphemeris`; distinct from Phase 1 per-observation ephemeris)
 - [ ] Statistics endpoints (cached aggregates)

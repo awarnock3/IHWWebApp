@@ -6,6 +6,8 @@ from . import views
 app_name = 'api'
 
 _canonical = [
+    path('identity/', views.IdentityView.as_view(), name='identity'),
+    path('help/', views.HelpView.as_view(), name='help'),
     path('observations/', views.ObservationListView.as_view(), name='observation-list'),
     path(
         'observations/<int:pk>/',

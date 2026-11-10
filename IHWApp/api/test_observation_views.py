@@ -1,10 +1,8 @@
-import json
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import jsonschema_rs
 from django.db import connection
 from django.test import RequestFactory, TransactionTestCase, override_settings
 
@@ -20,8 +18,7 @@ from core.models import (
 )
 from search.views import SearchResultsView
 
-
-SPEC_PATH = Path(__file__).parent / 'openapi' / 'v1' / 'bundled' / 'openapi.json'
+from .contract_testing import assert_matches_contract
 
 
 class ObservationAPITests(TransactionTestCase):
@@ -558,21 +555,6 @@ class ObservationAPITests(TransactionTestCase):
             'records/second',
         ])
 
-    def assert_matches_contract(self, url, template, status):
-        spec = json.loads(SPEC_PATH.read_text())
-        response = self.client.get(url, HTTP_HOST='localhost')
-        self.assertEqual(response.status_code, status)
-
-        declared = spec['paths'][template]['get']['responses'][str(status)]
-        if '$ref' in declared:
-            declared = spec['components']['responses'][declared['$ref'].split('/')[-1]]
-        schema = declared['content']['application/json']['schema']
-        validator = jsonschema_rs.validator_for(
-            {**schema, 'components': spec['components']}
-        )
-        errors = [str(error) for error in validator.iter_errors(response.json())]
-        self.assertEqual(errors, [], url)
-
     def test_implemented_operations_match_openapi_responses(self):
         IdxMetaAmvis.objects.create(
             meta_common=self.observation, magnitude=Decimal('5.1'),
@@ -596,4 +578,4 @@ class ObservationAPITests(TransactionTestCase):
         ]
         for url, template, status in cases:
             with self.subTest(url=url):
-                self.assert_matches_contract(url, template, status)
+                assert_matches_contract(self, url, template, status)

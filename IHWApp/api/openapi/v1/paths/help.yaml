@@ -1,0 +1,15 @@
+get:
+  operationId: getHelp
+  x-implementation-phase: 2
+  tags: [Discovery]
+  summary: List available operations
+  description: |
+    Returns a human-oriented index of the API's operations (generated from this
+    contract) with links to the full documentation. Does not touch the database.
+  responses:
+    "200":
+      description: Operation index.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/Help.yaml

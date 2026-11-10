@@ -43,7 +43,13 @@ tags:
     description: Comet ephemeris data.
   - name: Statistics
     description: Archive-wide and grouped counts.
+  - name: Discovery
+    description: API identity and help.
 paths:
+  /identity/:
+    $ref: paths/identity.yaml
+  /help/:
+    $ref: paths/help.yaml
   /observations/:
     $ref: paths/observations.yaml
   /observations/{id}/:

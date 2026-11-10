@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from django.shortcuts import get_object_or_404, render
@@ -23,6 +24,63 @@ from .serializers import (
 
 
 OPENAPI_BUNDLE_DIR = Path(__file__).parent / 'openapi' / 'v1' / 'bundled'
+
+
+def load_openapi_spec():
+    return json.loads((OPENAPI_BUNDLE_DIR / 'openapi.json').read_text())
+
+
+def documentation_links():
+    return {
+        'openapi_json': reverse('api:openapi-json'),
+        'openapi_yaml': reverse('api:openapi-yaml'),
+        'swagger_ui': reverse('api:swagger-docs'),
+        'redoc': reverse('api:redoc-docs'),
+    }
+
+
+class IdentityView(APIView):
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        info = load_openapi_spec()['info']
+        return Response({
+            'name': 'ihw-archive-api',
+            'title': info['title'],
+            'description': info['summary'],
+            'api_version': 'v1',
+            'version': info['version'],
+            'read_only': True,
+            'license': info['license']['name'],
+            'documentation': {
+                **documentation_links(),
+                'help': reverse('api:help'),
+            },
+        })
+
+
+class HelpView(APIView):
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        spec = load_openapi_spec()
+        links = documentation_links()
+        return Response({
+            'title': spec['info']['title'],
+            'documentation': {
+                key: links[key] for key in ('openapi_json', 'swagger_ui', 'redoc')
+            },
+            'operations': [
+                {
+                    'method': 'GET',
+                    'path': path,
+                    'operation_id': item['get']['operationId'],
+                    'summary': item['get']['summary'],
+                }
+                for path, item in spec['paths'].items()
+                if 'get' in item
+            ],
+        })
 
 
 class ObservationPagination(LimitOffsetPagination):

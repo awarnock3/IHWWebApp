@@ -1,0 +1,20 @@
+type: object
+required: [name, title, description, api_version, read_only, license, documentation]
+properties:
+  name: {type: string, example: ihw-archive-api}
+  title: {type: string, example: IHW Archive API}
+  description: {type: string}
+  api_version: {type: string, description: URL major version., example: v1}
+  version: {type: string, description: Contract (spec) version., example: 1.0.0}
+  read_only: {type: boolean}
+  license: {type: string, example: MIT License}
+  documentation:
+    type: object
+    required: [openapi_json, openapi_yaml, swagger_ui, redoc, help]
+    description: URLs relative to the deployment host.
+    properties:
+      openapi_json: {type: string}
+      openapi_yaml: {type: string}
+      swagger_ui: {type: string}
+      redoc: {type: string}
+      help: {type: string}

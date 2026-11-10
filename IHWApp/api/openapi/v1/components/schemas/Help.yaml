@@ -1,0 +1,21 @@
+type: object
+required: [title, documentation, operations]
+properties:
+  title: {type: string}
+  documentation:
+    type: object
+    required: [openapi_json, swagger_ui, redoc]
+    properties:
+      openapi_json: {type: string}
+      swagger_ui: {type: string}
+      redoc: {type: string}
+  operations:
+    type: array
+    items:
+      type: object
+      required: [method, path, operation_id, summary]
+      properties:
+        method: {type: string, example: GET}
+        path: {type: string, description: Path relative to the API base URL., example: /observations/}
+        operation_id: {type: string}
+        summary: {type: string}
