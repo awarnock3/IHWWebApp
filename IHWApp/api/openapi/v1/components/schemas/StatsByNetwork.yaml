@@ -10,8 +10,14 @@ properties:
         network:
           $ref: NetworkRef.yaml
         observation_count: {type: integer, minimum: 0, description: Count of observations with associated archive files.}
-        file_count: {type: integer, minimum: 0}
-        observer_count: {type: integer, minimum: 0}
+        file_count:
+          type: integer
+          minimum: 0
+          description: Distinct MD5 digests across all files in the network's subnets, including unobserved files.
+        observer_count:
+          type: integer
+          minimum: 0
+          description: Distinct observer names among the network's file-backed observations.
         date_range:
           type: object
           required: [first, last]

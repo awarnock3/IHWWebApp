@@ -550,6 +550,10 @@ paths:
       tags:
         - Statistics
       summary: Get observation counts over time
+      description: |
+        Groups file-backed observations by UTC calendar day, ISO week beginning
+        on Monday, or calendar month. Date filters are inclusive and apply before
+        grouping; intervals without observations are omitted.
       parameters:
         - name: interval
           in: query
@@ -1277,6 +1281,7 @@ components:
         total_files:
           type: integer
           minimum: 0
+          description: Count of distinct MD5 digests across all archive files, including unobserved files.
         networks:
           type: integer
           minimum: 0
@@ -1286,6 +1291,7 @@ components:
         observers:
           type: integer
           minimum: 0
+          description: Distinct observer names among file-backed observations.
         observatories:
           type: integer
           minimum: 0
@@ -1310,11 +1316,13 @@ components:
             - string
             - 'null'
           format: date
+          description: Date of the Halley ephemeris row with the smallest recorded solar distance.
         peak_observation_date:
           type:
             - string
             - 'null'
           format: date
+          description: UTC day with the most file-backed observations; the earliest day wins ties.
         observations_by_network:
           type: object
           additionalProperties:
@@ -1345,9 +1353,11 @@ components:
               file_count:
                 type: integer
                 minimum: 0
+                description: Distinct MD5 digests across all files in the network's subnets, including unobserved files.
               observer_count:
                 type: integer
                 minimum: 0
+                description: Distinct observer names among the network's file-backed observations.
               date_range:
                 type: object
                 required:

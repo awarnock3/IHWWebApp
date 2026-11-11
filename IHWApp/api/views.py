@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from django.shortcuts import get_object_or_404, render
@@ -8,6 +8,9 @@ from django.urls import reverse
 from django.http import HttpResponse
 from django.db.models import Count, Max, Min, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
+from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
 from rest_framework import serializers
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.exceptions import NotFound
@@ -17,7 +20,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.models import (
-    ApxIhwObscodes, IdxMetaCommon, IhwEphemeris, IhwNetwork, IhwSubnet,
+    ApxIhwObscodes, IdxMetaCommon, IhwEphemeris, IhwFiles, IhwNetwork, IhwSubnet,
     get_discipline_metadata,
 )
 from core.observation_queries import get_observation_queryset
@@ -36,6 +39,7 @@ from .serializers import (
 
 
 OPENAPI_BUNDLE_DIR = Path(__file__).parent / 'openapi' / 'v1' / 'bundled'
+STATISTICS_CACHE_SECONDS = 24 * 60 * 60
 
 
 def load_openapi_spec():
@@ -119,17 +123,14 @@ class ObserverParameters(CatalogParameters):
     search = serializers.CharField(required=False, allow_blank=True, max_length=64, trim_whitespace=False)
 
 
-class EphemerisParameters(CatalogParameters):
+class DateRangeParameters(serializers.Serializer):
     start_date = serializers.DateField(required=False)
     end_date = serializers.DateField(required=False)
-    comet = serializers.ChoiceField(choices=('Halley', 'Crommelin', 'GZ'), default='Halley')
 
     def to_internal_value(self, data):
         for field in ('start_date', 'end_date'):
             if field in data and not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', data[field]):
                 raise serializers.ValidationError({field: 'Use the YYYY-MM-DD date format.'})
-        if 'comet' in data and not data['comet']:
-            raise serializers.ValidationError({'comet': 'Select a valid comet.'})
         return super().to_internal_value(data)
 
     def validate(self, attrs):
@@ -138,6 +139,24 @@ class EphemerisParameters(CatalogParameters):
         if start is not None and end is not None and start > end:
             raise serializers.ValidationError({'end_date': 'Must be on or after start_date.'})
         return attrs
+
+
+class EphemerisParameters(CatalogParameters, DateRangeParameters):
+    comet = serializers.ChoiceField(choices=('Halley', 'Crommelin', 'GZ'), default='Halley')
+
+    def to_internal_value(self, data):
+        if 'comet' in data and not data['comet']:
+            raise serializers.ValidationError({'comet': 'Select a valid comet.'})
+        return super().to_internal_value(data)
+
+
+class StatisticsDateParameters(DateRangeParameters):
+    interval = serializers.ChoiceField(choices=('day', 'week', 'month'), default='month')
+
+    def to_internal_value(self, data):
+        if 'interval' in data and not data['interval']:
+            raise serializers.ValidationError({'interval': 'Select a valid interval.'})
+        return super().to_internal_value(data)
 
 
 class CatalogListView(ListAPIView):
@@ -282,6 +301,116 @@ class EphemerisDateView(APIView):
         if not rows.exists():
             raise NotFound('Ephemeris data was not found.')
         return Response(EphemerisSerializer(rows, many=True).data)
+
+
+def statistics_date(value):
+    if isinstance(value, datetime):
+        value = value.date()
+    return value.isoformat() if value is not None else None
+
+
+def network_statistics():
+    observations = IdxMetaCommon.objects.filter(idxfileid__isnull=False).order_by().values(
+        'network_id',
+    ).annotate(
+        observation_count=Count('id'),
+        observer_count=Count('observer', distinct=True),
+        first=Min('date_obs'),
+        last=Max('date_obs'),
+    )
+    observation_counts = {row['network_id']: row for row in observations}
+    files = IhwFiles.objects.order_by().values('subnet__discipline_id').annotate(
+        file_count=Count('digest', distinct=True),
+    )
+    file_counts = {row['subnet__discipline_id']: row['file_count'] for row in files}
+    result = []
+    for network in IhwNetwork.objects.order_by('discipline', 'id'):
+        values = observation_counts.get(network.id, {})
+        result.append({
+            'network': {'id': network.id, 'code': network.discipline, 'name': network.name},
+            'observation_count': values.get('observation_count', 0),
+            'file_count': file_counts.get(network.id, 0),
+            'observer_count': values.get('observer_count', 0),
+            'date_range': {
+                'first': statistics_date(values.get('first')),
+                'last': statistics_date(values.get('last')),
+            },
+        })
+    return result
+
+
+@method_decorator(cache_page(STATISTICS_CACHE_SECONDS), name='dispatch')
+class StatisticsSummaryView(APIView):
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        observations = IdxMetaCommon.objects.filter(idxfileid__isnull=False)
+        totals = observations.aggregate(
+            total=Count('id'), observers=Count('observer', distinct=True),
+            first=Min('date_obs'), last=Max('date_obs'),
+        )
+        peak = observations.order_by().annotate(day=TruncDate('date_obs', tzinfo=timezone.utc)).values(
+            'day',
+        ).annotate(total=Count('id')).order_by('-total', 'day').first()
+        perihelion = IhwEphemeris.objects.filter(comet='Halley', r__isnull=False).order_by(
+            'r', 'date', 'pk',
+        ).values_list('date', flat=True).first()
+        networks = network_statistics()
+        return Response({
+            'total_observations': totals['total'],
+            'total_files': IhwFiles.objects.aggregate(total=Count('digest', distinct=True))['total'],
+            'networks': len(networks),
+            'subnets': IhwSubnet.objects.count(),
+            'observers': totals['observers'],
+            'observatories': ApxIhwObscodes.objects.count(),
+            'date_range': {
+                'first': statistics_date(totals['first']),
+                'last': statistics_date(totals['last']),
+            },
+            'perihelion_date': statistics_date(perihelion),
+            'peak_observation_date': statistics_date(peak['day']) if peak else None,
+            'observations_by_network': {
+                row['network']['code']: row['observation_count'] for row in networks
+            },
+        })
+
+
+@method_decorator(cache_page(STATISTICS_CACHE_SECONDS), name='dispatch')
+class StatisticsNetworkView(APIView):
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        return Response({'networks': network_statistics()})
+
+
+@method_decorator(cache_page(STATISTICS_CACHE_SECONDS), name='dispatch')
+class StatisticsDateView(APIView):
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        parameters = StatisticsDateParameters(data=request.query_params)
+        parameters.is_valid(raise_exception=True)
+        values = parameters.validated_data
+        observations = IdxMetaCommon.objects.filter(idxfileid__isnull=False)
+        if 'start_date' in values:
+            observations = observations.filter(date_obs__date__gte=values['start_date'])
+        if 'end_date' in values:
+            observations = observations.filter(date_obs__date__lte=values['end_date'])
+        interval = values['interval']
+        truncation = {'day': TruncDate, 'week': TruncWeek, 'month': TruncMonth}[interval]
+        rows = observations.order_by().annotate(
+            period=truncation('date_obs', tzinfo=timezone.utc),
+        ).values('period').annotate(
+            observation_count=Count('id'), networks_active=Count('network_id', distinct=True),
+        ).order_by('period')
+        return Response({
+            'interval': interval,
+            'data': [{
+                'date': statistics_date(row['period']),
+                'observation_count': row['observation_count'],
+                'networks_active': row['networks_active'],
+            } for row in rows],
+        })
 
 
 class ObservationListView(ListAPIView):

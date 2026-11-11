@@ -3,6 +3,10 @@ get:
   x-implementation-phase: 2
   tags: [Statistics]
   summary: Get observation counts over time
+  description: |
+    Groups file-backed observations by UTC calendar day, ISO week beginning
+    on Monday, or calendar month. Date filters are inclusive and apply before
+    grouping; intervals without observations are omitted.
   parameters:
     - name: interval
       in: query

@@ -2,10 +2,13 @@ type: object
 required: [total_observations, total_files, networks, subnets, observers, observatories, date_range, observations_by_network]
 properties:
   total_observations: {type: integer, minimum: 0, description: Count of observations with associated archive files.}
-  total_files: {type: integer, minimum: 0}
+  total_files:
+    type: integer
+    minimum: 0
+    description: Count of distinct MD5 digests across all archive files, including unobserved files.
   networks: {type: integer, minimum: 0}
   subnets: {type: integer, minimum: 0}
-  observers: {type: integer, minimum: 0}
+  observers: {type: integer, minimum: 0, description: Distinct observer names among file-backed observations.}
   observatories: {type: integer, minimum: 0}
   date_range:
     type: object
@@ -13,8 +16,14 @@ properties:
     properties:
       first: {type: [string, "null"], format: date}
       last: {type: [string, "null"], format: date}
-  perihelion_date: {type: [string, "null"], format: date}
-  peak_observation_date: {type: [string, "null"], format: date}
+  perihelion_date:
+    type: [string, "null"]
+    format: date
+    description: Date of the Halley ephemeris row with the smallest recorded solar distance.
+  peak_observation_date:
+    type: [string, "null"]
+    format: date
+    description: UTC day with the most file-backed observations; the earliest day wins ties.
   observations_by_network:
     type: object
     additionalProperties: {type: integer, minimum: 0}

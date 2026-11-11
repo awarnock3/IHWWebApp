@@ -15,6 +15,9 @@ _canonical = [
     path('observers/', views.ObserverListView.as_view(), name='observer-list'),
     path('ephemeris/', views.EphemerisListView.as_view(), name='ephemeris-list'),
     path('ephemeris/<str:date_string>/', views.EphemerisDateView.as_view(), name='ephemeris-date'),
+    path('stats/summary/', views.StatisticsSummaryView.as_view(), name='stats-summary'),
+    path('stats/by-network/', views.StatisticsNetworkView.as_view(), name='stats-by-network'),
+    path('stats/by-date/', views.StatisticsDateView.as_view(), name='stats-by-date'),
     path('observations/', views.ObservationListView.as_view(), name='observation-list'),
     path(
         'observations/<int:pk>/',

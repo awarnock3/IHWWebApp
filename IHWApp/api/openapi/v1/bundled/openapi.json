@@ -825,6 +825,7 @@
           "Statistics"
         ],
         "summary": "Get observation counts over time",
+        "description": "Groups file-backed observations by UTC calendar day, ISO week beginning\non Monday, or calendar month. Date filters are inclusive and apply before\ngrouping; intervals without observations are omitted.\n",
         "parameters": [
           {
             "name": "interval",
@@ -1855,7 +1856,8 @@
           },
           "total_files": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "Count of distinct MD5 digests across all archive files, including unobserved files."
           },
           "networks": {
             "type": "integer",
@@ -1867,7 +1869,8 @@
           },
           "observers": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "Distinct observer names among file-backed observations."
           },
           "observatories": {
             "type": "integer",
@@ -1901,14 +1904,16 @@
               "string",
               "null"
             ],
-            "format": "date"
+            "format": "date",
+            "description": "Date of the Halley ephemeris row with the smallest recorded solar distance."
           },
           "peak_observation_date": {
             "type": [
               "string",
               "null"
             ],
-            "format": "date"
+            "format": "date",
+            "description": "UTC day with the most file-backed observations; the earliest day wins ties."
           },
           "observations_by_network": {
             "type": "object",
@@ -1947,11 +1952,13 @@
                 },
                 "file_count": {
                   "type": "integer",
-                  "minimum": 0
+                  "minimum": 0,
+                  "description": "Distinct MD5 digests across all files in the network's subnets, including unobserved files."
                 },
                 "observer_count": {
                   "type": "integer",
-                  "minimum": 0
+                  "minimum": 0,
+                  "description": "Distinct observer names among the network's file-backed observations."
                 },
                 "date_range": {
                   "type": "object",

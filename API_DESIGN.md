@@ -36,7 +36,7 @@ The JSON examples in the endpoint sections below were drafted before checking `c
 The owner approved this contract on 2026-11-05 and selected MIT for the API/data license. Phase 0 is complete. Examples using sample network IDs or counts are illustrative, not verified against the live database; verify and replace them before a public deployment.
 
 
-This API is **spec-first**. The OpenAPI 3.1 document is written and reviewed before the views, and the implementation must conform to it. Every endpoint, parameter, schema, and error in this document is defined in the spec; the prose below is the human-readable description of that contract.
+This API is **spec-first**. The OpenAPI 3.1 document is written and reviewed before the views, and the implementation must conform to it. The prose below describes the current contract and separately identifies deferred requirements that must be specified before implementation.
 
 **Why spec-first:** the schema is legacy and the archive targets long-term preservation (2061). A single, versioned, machine-readable contract outlives the code, lets external users generate clients, and prevents the implementation from silently drifting.
 
@@ -514,6 +514,11 @@ rows for that date, or 404 for an invalid date or when no rows exist.
 
 ### Statistics
 
+File counts include all archive files, including those without observations,
+and count each distinct MD5 digest once. Per-network file counts use the
+network of each file's subnet. Observation and observer statistics include
+only file-backed observations. Statistics responses are cached for 24 hours.
+
 #### Overall Statistics
 
 ```http
@@ -579,6 +584,8 @@ GET /api/v1/stats/by-date/
 - `interval` - `day`, `week`, `month` (default: `month`)
 - `start_date` - Optional start date
 - `end_date` - Optional end date
+
+Dates are UTC and inclusive; weeks start on Monday. Empty intervals are omitted.
 
 **Example Response:**
 
@@ -755,7 +762,7 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [x] Add public API discovery endpoints (`GET /identity`, `GET /help`) to the OpenAPI contract and Django API
 - [x] Networks, subnets, observatories, observers endpoints
 - [x] Date-range and single-date ephemeris endpoints (reuse `IhwEphemeris`; distinct from Phase 1 per-observation ephemeris)
-- [ ] Statistics endpoints (cached aggregates)
+- [x] Statistics endpoints (cached aggregates)
 - [ ] FITS header / PDS label endpoints reusing `core.fits_utils` and `core.archive_utils`; 503 `archive_unavailable` when unmounted
 - [ ] Implement `fields` on paginated lists and `expand` on observation list/detail as defined in the v1 spec; contract tests verify partial schemas and null relation behavior
 
@@ -770,6 +777,11 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [ ] Query optimization and DB indexing (332k+ rows in `idx_meta_common`)
 - [ ] API usage analytics, performance monitoring, error tracking
 
+### Deferred requirements (phase to be decided)
+- [ ] Add a read-only `POST /api/v1/evaluate` search endpoint accepting OpenAPI JSON structures as requests; it will not write to the database. Before implementation, agree on the request and response structures, evaluation semantics, validation, and errors; add the approved contract to OpenAPI. Review CORS, currently restricted to GET/OPTIONS, for browser-based POST requests.
+- [ ] Support substring matching for approved text-search parameters, including observer and observatory names. For example, `name=HOBAN` should match observer `A'HEARN,M/HOBAN,S`. The existing endpoints use `search` for case-insensitive partial matching; a `name` parameter is not yet part of the contract.
+- [ ] Owner to decide which parameters are permitted for searching each resource. Specify and review those parameters and their matching behavior in OpenAPI before implementation, then add contract and behavior tests.
+
 ### Definition of done (per endpoint)
 1. Defined in the spec with examples
 2. Implemented; schemathesis passes with no spec violations
@@ -781,6 +793,6 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - All timestamps in UTC
 - Distances in Astronomical Units (AU) unless noted
 - Angles in degrees unless noted
-- API is read-only (no POST/PUT/DELETE operations)
+- The current API is read-only and has no POST/PUT/DELETE operations; the deferred `evaluate` POST will also be read-only.
 - Archive file downloads require archive to be mounted
 - Database-only mode: All metadata endpoints work without archive files
