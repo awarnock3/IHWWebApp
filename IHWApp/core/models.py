@@ -1061,15 +1061,9 @@ class IdxMetaSpectra(models.Model):
 # Helper Functions
 # ============================================================================
 
-def get_discipline_metadata_model(observation):
+def get_subnet_metadata_model(subnet_code):
     """
-    Get the discipline-specific metadata model class for an observation.
-    
-    Args:
-        observation: IdxMetaCommon instance
-        
-    Returns:
-        Model class or None if no metadata table exists for this discipline
+    Get the discipline-specific metadata model class for a subnet code.
     """
     # Map subnet codes to model classes
     SUBNET_TO_MODEL = {
@@ -1101,10 +1095,13 @@ def get_discipline_metadata_model(observation):
         'SPECTRA': IdxMetaSpectra,  # Alternative
     }
     
-    # Get subnet from observation's file
+    return SUBNET_TO_MODEL.get(subnet_code.upper())
+
+
+def get_discipline_metadata_model(observation):
+    """Get the metadata model for an observation's file-backed subnet."""
     if observation.idxfileid and observation.idxfileid.subnet:
-        subnet_code = observation.idxfileid.subnet.subnet.upper()
-        return SUBNET_TO_MODEL.get(subnet_code)
+        return get_subnet_metadata_model(observation.idxfileid.subnet.subnet)
     
     return None
 

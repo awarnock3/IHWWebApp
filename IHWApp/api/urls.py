@@ -8,6 +8,11 @@ app_name = 'api'
 _canonical = [
     path('identity/', views.IdentityView.as_view(), name='identity'),
     path('help/', views.HelpView.as_view(), name='help'),
+    path('networks/', views.NetworkListView.as_view(), name='network-list'),
+    path('subnets/', views.SubnetListView.as_view(), name='subnet-list'),
+    path('observatories/', views.ObservatoryListView.as_view(), name='observatory-list'),
+    path('observatories/<int:pk>/', views.ObservatoryDetailView.as_view(), name='observatory-detail'),
+    path('observers/', views.ObserverListView.as_view(), name='observer-list'),
     path('observations/', views.ObservationListView.as_view(), name='observation-list'),
     path(
         'observations/<int:pk>/',

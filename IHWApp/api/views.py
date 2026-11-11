@@ -4,6 +4,9 @@ from pathlib import Path
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.http import HttpResponse
+from django.db.models import Count, Max, Min, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce
+from rest_framework import serializers
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.exceptions import NotFound
 from rest_framework.pagination import LimitOffsetPagination
@@ -11,15 +14,22 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.models import IhwEphemeris, get_discipline_metadata
+from core.models import (
+    ApxIhwObscodes, IdxMetaCommon, IhwEphemeris, IhwNetwork, IhwSubnet,
+    get_discipline_metadata,
+)
 from core.observation_queries import get_observation_queryset
 from .serializers import (
     ArchiveFileSerializer,
     EphemerisSerializer,
+    NetworkSerializer,
+    ObservatorySerializer,
+    ObserverSerializer,
     ObservationFilterSerializer,
     ObservationMetadataSerializer,
     ObservationSerializer,
     ObservationSummarySerializer,
+    SubnetSerializer,
 )
 
 
@@ -86,6 +96,140 @@ class HelpView(APIView):
 class ObservationPagination(LimitOffsetPagination):
     default_limit = 50
     max_limit = 100
+
+
+class CatalogParameters(serializers.Serializer):
+    limit = serializers.IntegerField(required=False, min_value=1, max_value=100)
+    offset = serializers.IntegerField(required=False, min_value=0)
+    fields = serializers.CharField(required=False, allow_blank=True)
+
+
+class SubnetParameters(CatalogParameters):
+    network = serializers.CharField(required=False, allow_blank=True)
+    validate_network = ObservationFilterSerializer.validate_network
+
+
+class ObservatoryParameters(CatalogParameters):
+    search = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+
+
+class ObserverParameters(CatalogParameters):
+    search = serializers.CharField(required=False, allow_blank=True, max_length=64, trim_whitespace=False)
+
+
+class CatalogListView(ListAPIView):
+    permission_classes = (AllowAny,)
+    pagination_class = ObservationPagination
+    parameter_class = CatalogParameters
+
+    def list(self, request, *args, **kwargs):
+        parameters = self.parameter_class(data=request.query_params)
+        parameters.is_valid(raise_exception=True)
+        self.parameters = parameters.validated_data
+        requested = self.parameters.get('fields')
+        self.requested_fields = None
+        if requested is not None:
+            names = {name.strip() for name in requested.split(',')}
+            allowed = set(self.serializer_class().fields)
+            if not names or '' in names or names - allowed:
+                raise serializers.ValidationError({'fields': 'Unknown or empty field name.'})
+            self.requested_fields = names | ({'id'} if 'id' in allowed else set())
+        return super().list(request, *args, **kwargs)
+
+    def get_serializer(self, *args, **kwargs):
+        serializer = super().get_serializer(*args, **kwargs)
+        if self.requested_fields is not None:
+            item = serializer.child if serializer.many else serializer
+            for name in set(item.fields) - self.requested_fields:
+                item.fields.pop(name)
+        return serializer
+
+
+class NetworkListView(CatalogListView):
+    serializer_class = NetworkSerializer
+
+    def get_queryset(self):
+        counts = (
+            IdxMetaCommon.objects.filter(
+                network_id=OuterRef('pk'), idxfileid__isnull=False,
+            ).order_by().values('network_id').annotate(total=Count('id')).values('total')
+        )
+        return IhwNetwork.objects.annotate(
+            subnet_count=Count('ihwsubnet'),
+            observation_count=Coalesce(Subquery(counts), Value(0)),
+        ).order_by('discipline', 'id')
+
+
+class SubnetListView(CatalogListView):
+    serializer_class = SubnetSerializer
+    parameter_class = SubnetParameters
+
+    def get_queryset(self):
+        queryset = IhwSubnet.objects.select_related('discipline').annotate(
+            observation_count=Count('ihwfiles__idxmetacommon'),
+        ).order_by('subnet', 'id')
+        if 'network' in self.parameters:
+            queryset = queryset.filter(discipline__discipline__in=self.parameters['network'])
+        return queryset
+
+
+class ObservatoryListView(CatalogListView):
+    serializer_class = ObservatorySerializer
+    parameter_class = ObservatoryParameters
+
+    def get_queryset(self):
+        queryset = ApxIhwObscodes.objects.order_by('system', 'id')
+        search = self.parameters.get('search')
+        if search:
+            queryset = queryset.filter(
+                Q(system__icontains=search) | Q(observatory__icontains=search)
+                | Q(location__icontains=search) | Q(instrument__icontains=search)
+            )
+        return queryset
+
+
+class ObservatoryDetailView(RetrieveAPIView):
+    permission_classes = (AllowAny,)
+    queryset = ApxIhwObscodes.objects.all()
+    serializer_class = ObservatorySerializer
+
+
+class ObserverListView(CatalogListView):
+    serializer_class = ObserverSerializer
+    parameter_class = ObserverParameters
+
+    def get_queryset(self):
+        queryset = IdxMetaCommon.objects.filter(idxfileid__isnull=False)
+        search = self.parameters.get('search')
+        if search:
+            queryset = queryset.filter(observer__icontains=search)
+        return queryset.order_by().values('observer').annotate(
+            observation_count=Count('id'), first=Min('date_obs'), last=Max('date_obs'),
+        ).order_by('observer')
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context['observer_networks'] = getattr(self, 'observer_networks', {})
+        return context
+
+    def paginate_queryset(self, queryset):
+        page = super().paginate_queryset(queryset)
+        names = [row['observer'] for row in page]
+        networks = IdxMetaCommon.objects.filter(
+            idxfileid__isnull=False, observer__in=names,
+        ).order_by().values(
+            'observer', 'network_id', 'network__discipline', 'network__name',
+        ).distinct()
+        self.observer_networks = {}
+        for row in networks:
+            self.observer_networks.setdefault(row['observer'], []).append({
+                'id': row['network_id'],
+                'code': row['network__discipline'],
+                'name': row['network__name'],
+            })
+        for items in self.observer_networks.values():
+            items.sort(key=lambda network: (network['code'], network['id']))
+        return page
 
 
 class ObservationListView(ListAPIView):

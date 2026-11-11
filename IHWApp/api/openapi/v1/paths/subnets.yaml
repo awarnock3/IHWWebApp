@@ -9,8 +9,8 @@ get:
     - $ref: ../components/parameters/fields.yaml
     - name: network
       in: query
-      description: Filter by parent network ID (`ihw_network.id`).
-      schema: {type: integer, minimum: 1}
+      description: Filter by comma-separated parent network discipline codes, case-insensitively.
+      schema: {type: string, example: "AMSN,LSPN"}
   responses:
     "200":
       description: A page of subnets.

@@ -8,11 +8,13 @@ from core.archive_utils import (
     is_archive_available,
 )
 from core.models import (
+    ApxIhwObscodes,
     IdxMetaCommon,
     IhwEphemeris,
     IhwFiles,
     IhwNetwork,
     IhwSubnet,
+    get_subnet_metadata_model,
 )
 
 
@@ -74,6 +76,61 @@ class SubnetReferenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = IhwSubnet
         fields = ('code', 'name')
+
+
+class NetworkSerializer(NetworkReferenceSerializer):
+    subnet_count = serializers.IntegerField(read_only=True)
+    observation_count = serializers.IntegerField(read_only=True)
+
+    class Meta(NetworkReferenceSerializer.Meta):
+        fields = NetworkReferenceSerializer.Meta.fields + ('subnet_count', 'observation_count')
+
+
+class SubnetSerializer(serializers.ModelSerializer):
+    code = serializers.CharField(source='subnet')
+    name = serializers.CharField(source='subnet_name', allow_null=True)
+    network = NetworkReferenceSerializer(source='discipline')
+    observation_count = serializers.IntegerField(read_only=True)
+    has_metadata_table = serializers.SerializerMethodField()
+    metadata_table = serializers.SerializerMethodField()
+
+    class Meta:
+        model = IhwSubnet
+        fields = ('id', 'code', 'name', 'network', 'observation_count',
+                  'has_metadata_table', 'metadata_table')
+
+    def get_has_metadata_table(self, subnet):
+        return get_subnet_metadata_model(subnet.subnet) is not None
+
+    def get_metadata_table(self, subnet):
+        model = get_subnet_metadata_model(subnet.subnet)
+        return model._meta.db_table if model else None
+
+
+class ObservatorySerializer(serializers.ModelSerializer):
+    longitude = serializers.FloatField(source='lon', allow_null=True)
+    latitude = serializers.FloatField(source='lat', allow_null=True)
+
+    class Meta:
+        model = ApxIhwObscodes
+        fields = ('id', 'system', 'observatory', 'location', 'instrument',
+                  'longitude', 'latitude', 'subdiscipline', 'telescope', 'aperture')
+
+
+class ObserverSerializer(serializers.Serializer):
+    name = serializers.CharField(source='observer')
+    observation_count = serializers.IntegerField()
+    networks = serializers.SerializerMethodField()
+    date_range = serializers.SerializerMethodField()
+
+    def get_networks(self, observer):
+        return self.context['observer_networks'].get(observer['observer'], [])
+
+    def get_date_range(self, observer):
+        return {
+            'first': observer['first'].date().isoformat() if observer['first'] else None,
+            'last': observer['last'].date().isoformat() if observer['last'] else None,
+        }
 
 
 class ObservationSummarySerializer(serializers.ModelSerializer):

@@ -349,10 +349,10 @@ paths:
         - $ref: '#/components/parameters/fields'
         - name: network
           in: query
-          description: Filter by parent network ID (`ihw_network.id`).
+          description: Filter by comma-separated parent network discipline codes, case-insensitively.
           schema:
-            type: integer
-            minimum: 1
+            type: string
+            example: AMSN,LSPN
       responses:
         '200':
           description: A page of subnets.

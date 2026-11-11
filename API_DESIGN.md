@@ -135,7 +135,7 @@ GET /api/v1/observations/
 **Example Request:**
 
 ```bash
-curl "https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&end_date=1985-12-31&network=1&subnet=AMV&limit=10"
+curl "https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&end_date=1985-12-31&network=AMSN&subnet=AMV&limit=10"
 ```
 
 **Example Response:**
@@ -143,7 +143,7 @@ curl "https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01
 ```json
 {
   "count": 1247,
-  "next": "https://ihw-archive.example.org/api/v1/observations/?offset=10&limit=10&start_date=1985-12-01&end_date=1985-12-31&network=1&subnet=AMV",
+  "next": "https://ihw-archive.example.org/api/v1/observations/?offset=10&limit=10&start_date=1985-12-01&end_date=1985-12-31&network=AMSN&subnet=AMV",
   "previous": null,
   "results": [
     {
@@ -377,7 +377,7 @@ GET /api/v1/subnets/
 ```
 
 **Query Parameters:**
-- `network` - Filter by parent network ID (`ihw_network.id`)
+- `network` - Filter by comma-separated parent network discipline codes, case-insensitively
 
 **Example Response:**
 
@@ -684,7 +684,7 @@ metadata = requests.get(
 ```javascript
 // Search observations
 const response = await fetch(
-  'https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&network=1&subnet=AMV'
+  'https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&network=AMSN&subnet=AMV'
 );
 const data = await response.json();
 
@@ -699,7 +699,7 @@ const metadata = await fetch(
 
 ```bash
 # Search observations
-curl "https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&network=1&subnet=AMV&limit=5"
+curl "https://ihw-archive.example.org/api/v1/observations/?start_date=1985-12-01&network=AMSN&subnet=AMV&limit=5"
 
 # Get observation detail with expanded relations
 curl "https://ihw-archive.example.org/api/v1/observations/324005/?expand=metadata,ephemeris"
@@ -749,7 +749,7 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 
 ### Phase 2: Extended Features
 - [x] Add public API discovery endpoints (`GET /identity`, `GET /help`) to the OpenAPI contract and Django API
-- [ ] Networks, subnets, observatories, observers endpoints
+- [x] Networks, subnets, observatories, observers endpoints
 - [ ] Date-range and single-date ephemeris endpoints (reuse `IhwEphemeris`; distinct from Phase 1 per-observation ephemeris)
 - [ ] Statistics endpoints (cached aggregates)
 - [ ] FITS header / PDS label endpoints reusing `core.fits_utils` and `core.archive_utils`; 503 `archive_unavailable` when unmounted
