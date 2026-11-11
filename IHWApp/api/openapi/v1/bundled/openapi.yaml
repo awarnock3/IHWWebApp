@@ -444,6 +444,9 @@ paths:
       tags:
         - Ephemeris
       summary: Query ephemeris by date range
+      description: |
+        Returns rows ordered by date and hour. The date range is inclusive;
+        an end date earlier than the start date returns 400.
       parameters:
         - $ref: '#/components/parameters/limit'
         - $ref: '#/components/parameters/offset'
@@ -494,6 +497,9 @@ paths:
       tags:
         - Ephemeris
       summary: Get ephemeris for one date
+      description: |
+        Returns all comet rows for the specified date, ordered by hour.
+        A malformed date or a date with no rows returns 404.
       responses:
         '200':
           description: Matching ephemeris rows for the date.

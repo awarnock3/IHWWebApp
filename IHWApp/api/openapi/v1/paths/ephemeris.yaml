@@ -3,6 +3,9 @@ get:
   x-implementation-phase: 2
   tags: [Ephemeris]
   summary: Query ephemeris by date range
+  description: |
+    Returns rows ordered by date and hour. The date range is inclusive;
+    an end date earlier than the start date returns 400.
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml

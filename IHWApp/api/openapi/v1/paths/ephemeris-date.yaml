@@ -9,6 +9,9 @@ get:
   x-implementation-phase: 2
   tags: [Ephemeris]
   summary: Get ephemeris for one date
+  description: |
+    Returns all comet rows for the specified date, ordered by hour.
+    A malformed date or a date with no rows returns 404.
   responses:
     "200":
       description: Matching ephemeris rows for the date.

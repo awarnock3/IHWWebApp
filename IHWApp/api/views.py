@@ -1,4 +1,6 @@
 import json
+import re
+from datetime import date
 from pathlib import Path
 
 from django.shortcuts import get_object_or_404, render
@@ -117,6 +119,27 @@ class ObserverParameters(CatalogParameters):
     search = serializers.CharField(required=False, allow_blank=True, max_length=64, trim_whitespace=False)
 
 
+class EphemerisParameters(CatalogParameters):
+    start_date = serializers.DateField(required=False)
+    end_date = serializers.DateField(required=False)
+    comet = serializers.ChoiceField(choices=('Halley', 'Crommelin', 'GZ'), default='Halley')
+
+    def to_internal_value(self, data):
+        for field in ('start_date', 'end_date'):
+            if field in data and not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', data[field]):
+                raise serializers.ValidationError({field: 'Use the YYYY-MM-DD date format.'})
+        if 'comet' in data and not data['comet']:
+            raise serializers.ValidationError({'comet': 'Select a valid comet.'})
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        start = attrs.get('start_date')
+        end = attrs.get('end_date')
+        if start is not None and end is not None and start > end:
+            raise serializers.ValidationError({'end_date': 'Must be on or after start_date.'})
+        return attrs
+
+
 class CatalogListView(ListAPIView):
     permission_classes = (AllowAny,)
     pagination_class = ObservationPagination
@@ -230,6 +253,35 @@ class ObserverListView(CatalogListView):
         for items in self.observer_networks.values():
             items.sort(key=lambda network: (network['code'], network['id']))
         return page
+
+
+class EphemerisListView(CatalogListView):
+    serializer_class = EphemerisSerializer
+    parameter_class = EphemerisParameters
+
+    def get_queryset(self):
+        queryset = IhwEphemeris.objects.filter(comet=self.parameters['comet'])
+        if 'start_date' in self.parameters:
+            queryset = queryset.filter(date__gte=self.parameters['start_date'])
+        if 'end_date' in self.parameters:
+            queryset = queryset.filter(date__lte=self.parameters['end_date'])
+        return queryset.order_by('date', 'hour', 'pk')
+
+
+class EphemerisDateView(APIView):
+    permission_classes = (AllowAny,)
+
+    def get(self, request, date_string):
+        if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', date_string):
+            raise NotFound('Ephemeris data was not found.')
+        try:
+            requested_date = date.fromisoformat(date_string)
+        except ValueError:
+            raise NotFound('Ephemeris data was not found.')
+        rows = IhwEphemeris.objects.filter(date=requested_date).order_by('hour', 'pk')
+        if not rows.exists():
+            raise NotFound('Ephemeris data was not found.')
+        return Response(EphemerisSerializer(rows, many=True).data)
 
 
 class ObservationListView(ListAPIView):

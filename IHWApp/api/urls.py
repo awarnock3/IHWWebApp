@@ -13,6 +13,8 @@ _canonical = [
     path('observatories/', views.ObservatoryListView.as_view(), name='observatory-list'),
     path('observatories/<int:pk>/', views.ObservatoryDetailView.as_view(), name='observatory-detail'),
     path('observers/', views.ObserverListView.as_view(), name='observer-list'),
+    path('ephemeris/', views.EphemerisListView.as_view(), name='ephemeris-list'),
+    path('ephemeris/<str:date_string>/', views.EphemerisDateView.as_view(), name='ephemeris-date'),
     path('observations/', views.ObservationListView.as_view(), name='observation-list'),
     path(
         'observations/<int:pk>/',

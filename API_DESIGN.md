@@ -481,6 +481,9 @@ GET /api/v1/ephemeris/
 **Query Parameters:**
 - `start_date` - ISO 8601 date
 - `end_date` - ISO 8601 date
+- `comet` - `Halley` (default), `Crommelin`, or `GZ`
+
+The date range is inclusive; an end date before the start date returns 400.
 
 **Example Response:**
 
@@ -506,7 +509,8 @@ GET /api/v1/ephemeris/
 GET /api/v1/ephemeris/{date}/
 ```
 
-Where `{date}` is ISO 8601 format (e.g., `1985-12-07`).
+Where `{date}` is ISO 8601 format (e.g., `1985-12-07`). Returns all comet
+rows for that date, or 404 for an invalid date or when no rows exist.
 
 ### Statistics
 
@@ -750,7 +754,7 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 ### Phase 2: Extended Features
 - [x] Add public API discovery endpoints (`GET /identity`, `GET /help`) to the OpenAPI contract and Django API
 - [x] Networks, subnets, observatories, observers endpoints
-- [ ] Date-range and single-date ephemeris endpoints (reuse `IhwEphemeris`; distinct from Phase 1 per-observation ephemeris)
+- [x] Date-range and single-date ephemeris endpoints (reuse `IhwEphemeris`; distinct from Phase 1 per-observation ephemeris)
 - [ ] Statistics endpoints (cached aggregates)
 - [ ] FITS header / PDS label endpoints reusing `core.fits_utils` and `core.archive_utils`; 503 `archive_unavailable` when unmounted
 - [ ] Implement `fields` on paginated lists and `expand` on observation list/detail as defined in the v1 spec; contract tests verify partial schemas and null relation behavior
