@@ -3,6 +3,10 @@ from django.db.models import Exists, OuterRef, Subquery
 from .models import IdxMetaCommon, IhwEphemeris
 
 
+def utf8mb3_compatible(value):
+    return all(ord(char) <= 0xFFFF for char in value)
+
+
 def get_observation_queryset(
     *,
     start_date=None,
@@ -28,8 +32,12 @@ def get_observation_queryset(
     if network_ids is not None:
         queryset = queryset.filter(network_id__in=network_ids)
     if network_codes is not None:
-        queryset = queryset.filter(network__discipline__in=network_codes)
+        # Network and subnet codes use utf8mb3 in the legacy MariaDB schema.
+        compatible_codes = [code for code in network_codes if utf8mb3_compatible(code)]
+        queryset = queryset.filter(network__discipline__in=compatible_codes)
     if subnet_code:
+        if not utf8mb3_compatible(subnet_code):
+            return queryset.none()
         queryset = queryset.filter(idxfileid__subnet__subnet=subnet_code)
     if observer:
         queryset = queryset.filter(observer__icontains=observer)

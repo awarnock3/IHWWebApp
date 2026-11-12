@@ -36,7 +36,7 @@ from core.models import (
     IhwNetwork, IhwSubnet,
     get_discipline_metadata, get_discipline_metadata_model,
 )
-from core.observation_queries import get_observation_queryset
+from core.observation_queries import get_observation_queryset, utf8mb3_compatible
 from .exceptions import ArchiveUnavailable
 from .serializers import (
     ArchiveFileSerializer,
@@ -96,6 +96,13 @@ class IdentityView(APIView):
                 'help': reverse('api:help'),
             },
         })
+
+
+class InvalidResourceIdView(APIView):
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        raise NotFound('Resource was not found.')
 
 
 class HelpView(APIView):
@@ -234,7 +241,8 @@ class SubnetListView(CatalogListView):
             observation_count=Count('ihwfiles__idxmetacommon'),
         ).order_by('subnet', 'id')
         if 'network' in self.parameters:
-            queryset = queryset.filter(discipline__discipline__in=self.parameters['network'])
+            codes = [code for code in self.parameters['network'] if utf8mb3_compatible(code)]
+            queryset = queryset.filter(discipline__discipline__in=codes)
         return queryset
 
 
@@ -246,6 +254,8 @@ class ObservatoryListView(CatalogListView):
         queryset = ApxIhwObscodes.objects.order_by('system', 'id')
         search = self.parameters.get('search')
         if search:
+            if not utf8mb3_compatible(search):
+                return queryset.none()
             queryset = queryset.filter(
                 Q(system__icontains=search) | Q(observatory__icontains=search)
                 | Q(location__icontains=search) | Q(instrument__icontains=search)

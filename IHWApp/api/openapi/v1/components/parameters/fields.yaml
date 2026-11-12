@@ -9,4 +9,3 @@ description: |
 schema:
   type: string
   minLength: 1
-example: id,observer,date_obs

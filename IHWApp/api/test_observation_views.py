@@ -162,6 +162,62 @@ class ObservationAPITests(TransactionTestCase):
                     self.assertEqual(response.status_code, 400)
                     self.assertEqual(response.json()['error']['code'], 'invalid_parameter')
 
+    def test_observation_empty_date_filters_are_rejected(self):
+        for field in ('start_date', 'end_date'):
+            with self.subTest(field=field):
+                response = self.client.get(
+                    '/api/v1/observations/', {field: ''}, HTTP_HOST='localhost',
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()['error']['code'], 'invalid_parameter')
+
+    def test_observation_invalid_pagination_is_rejected(self):
+        for params in ({'offset': '-1'}, {'limit': '0'}, {'limit': '101'}):
+            with self.subTest(params=params):
+                response = self.client.get('/api/v1/observations/', params, HTTP_HOST='localhost')
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()['error']['code'], 'invalid_parameter')
+
+    def test_observatory_search_for_supplementary_characters_returns_no_matches(self):
+        response = self.client.get(
+            '/api/v1/observatories/', {'search': '\U0001f600'}, HTTP_HOST='localhost',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 0)
+
+    def test_supplementary_characters_in_codes_do_not_cause_database_errors(self):
+        cases = (
+            ({'network': 'AMAT,\U0001f600'}, 1),
+            ({'network': '\U0001f600'}, 0),
+            ({'subnet': '\U0001f600'}, 0),
+        )
+        for params, count in cases:
+            with self.subTest(params=params):
+                response = self.client.get('/api/v1/observations/', params, HTTP_HOST='localhost')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['count'], count)
+        response = self.client.get(
+            '/api/v1/subnets/', {'network': 'AMAT,\U0001f600'}, HTTP_HOST='localhost',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 1)
+
+    def test_invalid_resource_ids_return_json_not_found(self):
+        routes = (
+            '/api/v1/observations/invalid/',
+            '/api/v1/observations/invalid/metadata/',
+            '/api/v1/observations/invalid/ephemeris/',
+            '/api/v1/observations/invalid/file/',
+            '/api/v1/observations/invalid/fits-header/',
+            '/api/v1/observations/invalid/pds-label/',
+            '/api/v1/observatories/invalid/',
+        )
+        for route in routes:
+            with self.subTest(route=route):
+                response = self.client.get(route, HTTP_HOST='localhost')
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.json()['error']['code'], 'not_found')
+
     def test_observation_expand_includes_relations_and_nulls(self):
         IhwEphemeris.objects.create(
             comet='Halley', fileid=self.archive_file, date=date(1985, 12, 7),

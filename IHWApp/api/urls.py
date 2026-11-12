@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import path, re_path
 
 from . import views
 
@@ -66,4 +66,10 @@ def _with_alternate_slash(patterns):
     return patterns + extra
 
 
-urlpatterns = _with_alternate_slash(_canonical)
+urlpatterns = _with_alternate_slash(_canonical) + [
+    re_path(
+        r'^observations/[^/]+(?:/(?:metadata|ephemeris|file|fits-header|pds-label))?/?$',
+        views.InvalidResourceIdView.as_view(),
+    ),
+    re_path(r'^observatories/[^/]+/?$', views.InvalidResourceIdView.as_view()),
+]

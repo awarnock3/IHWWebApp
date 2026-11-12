@@ -1,5 +1,6 @@
 from django.conf import settings
 from pathlib import Path
+import re
 from rest_framework import serializers
 
 from core.archive_utils import (
@@ -20,6 +21,8 @@ from core.models import (
 
 
 class ObservationFilterSerializer(serializers.Serializer):
+    limit = serializers.IntegerField(required=False, min_value=1, max_value=100)
+    offset = serializers.IntegerField(required=False, min_value=0)
     ordering = serializers.ChoiceField(
         choices=('date_obs', '-date_obs', 'observer', '-observer'),
         default='-date_obs',
@@ -32,6 +35,12 @@ class ObservationFilterSerializer(serializers.Serializer):
     min_solar_distance = serializers.FloatField(required=False, min_value=0)
     max_solar_distance = serializers.FloatField(required=False, min_value=0)
     file_type = serializers.CharField(required=False, max_length=16)
+
+    def to_internal_value(self, data):
+        for field in ('start_date', 'end_date'):
+            if field in data and not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', data[field]):
+                raise serializers.ValidationError({field: 'Use the YYYY-MM-DD date format.'})
+        return super().to_internal_value(data)
 
     def validate_network(self, value):
         parts = [part.strip() for part in value.split(',')]
