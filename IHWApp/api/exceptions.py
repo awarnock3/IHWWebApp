@@ -1,5 +1,12 @@
 from rest_framework import status
+from rest_framework.exceptions import APIException
 from rest_framework.views import exception_handler as rest_framework_exception_handler
+
+
+class ArchiveUnavailable(APIException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = 'Archive files are not available.'
+    default_code = 'archive_unavailable'
 
 
 def _format_error_message(detail):

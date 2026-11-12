@@ -39,6 +39,16 @@ _canonical = [
         views.ObservationFileView.as_view(),
         name='observation-file',
     ),
+    path(
+        'observations/<int:pk>/fits-header/',
+        views.ObservationFitsHeaderView.as_view(),
+        name='observation-fits-header',
+    ),
+    path(
+        'observations/<int:pk>/pds-label/',
+        views.ObservationPdsLabelView.as_view(),
+        name='observation-pds-label',
+    ),
     path('openapi.yaml', views.openapi_yaml, name='openapi-yaml'),
     path('openapi.json', views.openapi_json, name='openapi-json'),
     path('docs/', views.swagger_docs, name='swagger-docs'),

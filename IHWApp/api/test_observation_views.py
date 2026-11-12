@@ -101,6 +101,16 @@ class ObservationAPITests(TransactionTestCase):
             linenum=11,
         )
 
+    def create_archive_record_path(self, archive_root):
+        directory = IhwFilepath.objects.create(dirpath='records')
+        IhwFileFilepath.objects.create(
+            fileid=self.archive_file,
+            filepathid=directory,
+        )
+        record_directory = Path(archive_root) / 'records'
+        record_directory.mkdir()
+        return record_directory / 'observation'
+
     def test_list_exposes_only_file_backed_observations(self):
         response = self.client.get('/api/v1/observations/', HTTP_HOST='localhost')
 
@@ -533,6 +543,115 @@ class ObservationAPITests(TransactionTestCase):
         self.assertTrue(response.json()['archive_available'])
         self.assertTrue(response.json()['has_fits_header'])
         self.assertTrue(response.json()['has_pds_label'])
+
+    def test_fits_header_returns_json_and_plain_text(self):
+        cards = [
+            'SIMPLE  =                    T'.ljust(80),
+            'BITPIX  =                   16'.ljust(80),
+            'END'.ljust(80),
+        ]
+        fits_content = ''.join(cards).ljust(2880).encode('ascii')
+
+        with TemporaryDirectory() as archive_root:
+            fits_path = self.create_archive_record_path(archive_root).with_suffix('.fit')
+            fits_path.write_bytes(fits_content)
+            with override_settings(IHW_ARCHIVE_ROOT=archive_root):
+                response = assert_matches_contract(
+                    self,
+                    f'/api/v1/observations/{self.observation.pk}/fits-header/',
+                    '/observations/{id}/fits-header/',
+                    200,
+                )
+                text_response = self.client.get(
+                    f'/api/v1/observations/{self.observation.pk}/fits-header/',
+                    HTTP_HOST='localhost',
+                    HTTP_ACCEPT='text/plain',
+                )
+
+        self.assertEqual(response.json()['observation_id'], self.observation.pk)
+        self.assertEqual(response.json()['file'], 'observation.fit')
+        self.assertEqual(response.json()['total_cards'], 3)
+        self.assertEqual(response.json()['cards'][0]['text'], 'SIMPLE  =                    T')
+        self.assertEqual(response.json()['summary']['BITPIX'], '16')
+        self.assertEqual(text_response.status_code, 200)
+        self.assertTrue(text_response['Content-Type'].startswith('text/plain'))
+        self.assertEqual(
+            text_response.content.decode('utf-8').splitlines(),
+            cards,
+        )
+
+    def test_pds_label_returns_json_and_plain_text(self):
+        label = 'PDS_VERSION_ID = PDS3\nTARGET_NAME = HALLEY\nEND\n'
+
+        with TemporaryDirectory() as archive_root:
+            label_path = self.create_archive_record_path(archive_root).with_suffix('.lbl')
+            label_path.write_text(label, encoding='ascii')
+            with override_settings(IHW_ARCHIVE_ROOT=archive_root):
+                response = assert_matches_contract(
+                    self,
+                    f'/api/v1/observations/{self.observation.pk}/pds-label/',
+                    '/observations/{id}/pds-label/',
+                    200,
+                )
+                text_response = self.client.get(
+                    f'/api/v1/observations/{self.observation.pk}/pds-label/',
+                    HTTP_HOST='localhost',
+                    HTTP_ACCEPT='text/plain',
+                )
+
+        self.assertEqual(response.json()['observation_id'], self.observation.pk)
+        self.assertEqual(response.json()['file'], 'observation.lbl')
+        self.assertEqual(response.json()['total_lines'], 3)
+        self.assertEqual(response.json()['text'], label)
+        self.assertEqual(text_response.status_code, 200)
+        self.assertTrue(text_response['Content-Type'].startswith('text/plain'))
+        self.assertEqual(text_response.content.decode('utf-8'), label)
+
+    def test_fits_and_pds_endpoints_return_archive_unavailable(self):
+        with override_settings(IHW_ARCHIVE_ROOT='/path/that/does/not/exist'):
+            for endpoint in ('fits-header', 'pds-label'):
+                response = assert_matches_contract(
+                    self,
+                    f'/api/v1/observations/{self.observation.pk}/{endpoint}/',
+                    f'/observations/{{id}}/{endpoint}/',
+                    503,
+                )
+
+                self.assertEqual(response.json()['error']['code'], 'archive_unavailable')
+
+    def test_archive_routes_accept_optional_trailing_slashes(self):
+        with override_settings(IHW_ARCHIVE_ROOT='/path/that/does/not/exist'):
+            for endpoint in ('fits-header', 'pds-label'):
+                route = f'/api/v1/observations/{self.observation.pk}/{endpoint}'
+                for url in (route, f'{route}/'):
+                    with self.subTest(url=url):
+                        response = self.client.get(url, HTTP_HOST='localhost')
+                        self.assertEqual(response.status_code, 503)
+
+    def test_archive_errors_return_json_when_plain_text_is_requested(self):
+        with override_settings(IHW_ARCHIVE_ROOT='/path/that/does/not/exist'):
+            for endpoint in ('fits-header', 'pds-label'):
+                with self.subTest(endpoint=endpoint):
+                    response = self.client.get(
+                        f'/api/v1/observations/{self.observation.pk}/{endpoint}/',
+                        HTTP_HOST='localhost',
+                        HTTP_ACCEPT='text/plain',
+                    )
+                    self.assertEqual(response.status_code, 503)
+                    self.assertEqual(response.json()['error']['code'], 'archive_unavailable')
+
+    def test_fits_header_returns_not_found_when_sidecar_is_missing(self):
+        with TemporaryDirectory() as archive_root:
+            self.create_archive_record_path(archive_root)
+            with override_settings(IHW_ARCHIVE_ROOT=archive_root):
+                response = assert_matches_contract(
+                    self,
+                    f'/api/v1/observations/{self.observation.pk}/fits-header/',
+                    '/observations/{id}/fits-header/',
+                    404,
+                )
+
+        self.assertEqual(response.json()['error']['code'], 'not_found')
 
     def test_file_link_table_allows_multiple_paths_for_one_file(self):
         first_path = IhwFilepath.objects.create(dirpath='records/first')

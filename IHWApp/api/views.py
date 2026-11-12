@@ -3,6 +3,7 @@ import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from django.conf import settings
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.http import HttpResponse
@@ -16,14 +17,26 @@ from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.exceptions import NotFound
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.permissions import AllowAny
+from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.archive_utils import (
+    find_fits_header_file,
+    find_pds_label_file,
+    is_archive_available,
+)
+from core.fits_utils import (
+    format_header_for_display,
+    get_header_summary,
+    read_fits_header,
+)
 from core.models import (
     ApxIhwObscodes, IdxMetaCommon, IhwEphemeris, IhwFiles, IhwNetwork, IhwSubnet,
     get_discipline_metadata,
 )
 from core.observation_queries import get_observation_queryset
+from .exceptions import ArchiveUnavailable
 from .serializers import (
     ArchiveFileSerializer,
     EphemerisSerializer,
@@ -40,6 +53,15 @@ from .serializers import (
 
 OPENAPI_BUNDLE_DIR = Path(__file__).parent / 'openapi' / 'v1' / 'bundled'
 STATISTICS_CACHE_SECONDS = 24 * 60 * 60
+
+
+class PlainTextRenderer(BaseRenderer):
+    media_type = 'text/plain'
+    format = 'txt'
+    charset = 'utf-8'
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        return data.encode(self.charset)
 
 
 def load_openapi_spec():
@@ -446,6 +468,21 @@ def get_file_backed_observation(pk):
     return get_object_or_404(get_observation_queryset(), pk=pk)
 
 
+def get_observation_archive_sidecar(observation, finder, description):
+    if not is_archive_available():
+        raise ArchiveUnavailable()
+
+    relative_path = observation.idxfileid.get_relative_path()
+    if not relative_path:
+        raise NotFound('Archive file path was not found.')
+
+    base_path = Path(settings.IHW_ARCHIVE_ROOT) / relative_path
+    sidecar_path = finder(str(base_path.with_suffix('')))
+    if not sidecar_path:
+        raise NotFound(f'{description} file was not found.')
+    return Path(sidecar_path)
+
+
 class ObservationMetadataView(APIView):
     permission_classes = (AllowAny,)
 
@@ -474,6 +511,66 @@ class ObservationFileView(APIView):
     def get(self, request, pk):
         observation = get_file_backed_observation(pk)
         return Response(ArchiveFileSerializer(observation.idxfileid).data)
+
+
+class ArchiveSidecarView(APIView):
+    permission_classes = (AllowAny,)
+    renderer_classes = (JSONRenderer, PlainTextRenderer)
+
+    def handle_exception(self, exc):
+        response = super().handle_exception(exc)
+        self.request.accepted_renderer = JSONRenderer()
+        self.request.accepted_media_type = 'application/json'
+        return response
+
+
+class ObservationFitsHeaderView(ArchiveSidecarView):
+    def get(self, request, pk):
+        observation = get_file_backed_observation(pk)
+        fits_path = get_observation_archive_sidecar(
+            observation,
+            find_fits_header_file,
+            'FITS header',
+        )
+        try:
+            cards = read_fits_header(fits_path)
+        except (OSError, ValueError) as exc:
+            raise ArchiveUnavailable('FITS header file could not be read.') from exc
+
+        if request.accepted_renderer.format == 'txt':
+            return Response('\n'.join(cards), content_type='text/plain')
+
+        return Response({
+            'observation_id': observation.pk,
+            'file': fits_path.name,
+            'total_cards': len(cards),
+            'cards': format_header_for_display(cards),
+            'summary': get_header_summary(cards),
+        })
+
+
+class ObservationPdsLabelView(ArchiveSidecarView):
+    def get(self, request, pk):
+        observation = get_file_backed_observation(pk)
+        label_path = get_observation_archive_sidecar(
+            observation,
+            find_pds_label_file,
+            'PDS label',
+        )
+        try:
+            label_text = label_path.read_text(encoding='ascii', errors='replace')
+        except OSError as exc:
+            raise ArchiveUnavailable('PDS label file could not be read.') from exc
+
+        if request.accepted_renderer.format == 'txt':
+            return Response(label_text, content_type='text/plain')
+
+        return Response({
+            'observation_id': observation.pk,
+            'file': label_path.name,
+            'total_lines': len(label_text.splitlines()),
+            'text': label_text,
+        })
 
 
 def openapi_yaml(request):
