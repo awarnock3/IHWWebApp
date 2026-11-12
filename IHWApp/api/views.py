@@ -32,8 +32,9 @@ from core.fits_utils import (
     read_fits_header,
 )
 from core.models import (
-    ApxIhwObscodes, IdxMetaCommon, IhwEphemeris, IhwFiles, IhwNetwork, IhwSubnet,
-    get_discipline_metadata,
+    ApxIhwObscodes, IdxMetaCommon, IhwEphemeris, IhwFileFilepath, IhwFiles,
+    IhwNetwork, IhwSubnet,
+    get_discipline_metadata, get_discipline_metadata_model,
 )
 from core.observation_queries import get_observation_queryset
 from .exceptions import ArchiveUnavailable
@@ -435,7 +436,70 @@ class StatisticsDateView(APIView):
         })
 
 
-class ObservationListView(ListAPIView):
+class ObservationSelectionMixin:
+    expansion_fields = {'metadata', 'ephemeris', 'file'}
+
+    def get_serializer(self, *args, **kwargs):
+        serializer = super().get_serializer(*args, **kwargs)
+        item = serializer.child if isinstance(serializer, serializers.ListSerializer) else serializer
+        allowed = set(item.fields)
+        requested = self.request.query_params.get('fields')
+        selected = None
+        if requested is not None:
+            selected = {name.strip() for name in requested.split(',')}
+            if '' in selected or selected - allowed:
+                raise serializers.ValidationError({'fields': 'Unknown or empty field name.'})
+            selected.add('id')
+
+        requested_expansion = self.request.query_params.get('expand')
+        expanded = set()
+        if requested_expansion is not None:
+            expanded = {name.strip() for name in requested_expansion.split(',')}
+            if '' in expanded or expanded - self.expansion_fields:
+                raise serializers.ValidationError({'expand': 'Unknown or empty relation name.'})
+
+        for name in allowed:
+            if (selected is not None and name not in selected) or (
+                name in self.expansion_fields and name not in expanded
+            ):
+                item.fields.pop(name)
+
+        if isinstance(serializer, serializers.ListSerializer):
+            observations = serializer.instance
+            if observations and 'metadata' in item.fields:
+                groups = {}
+                for observation in observations:
+                    model = get_discipline_metadata_model(observation)
+                    if model is not None:
+                        groups.setdefault(model, []).append(observation.pk)
+                metadata = {}
+                for model, ids in groups.items():
+                    for row in model.objects.filter(meta_common_id__in=ids):
+                        if row.meta_common_id in metadata:
+                            raise model.MultipleObjectsReturned(
+                                'Multiple metadata rows found for an observation.'
+                            )
+                        metadata[row.meta_common_id] = row
+                item.context['expanded_metadata'] = metadata
+            if observations and 'ephemeris' in item.fields:
+                dates = {observation.date_obs.date() for observation in observations}
+                ephemerides = {}
+                for row in IhwEphemeris.objects.filter(date__in=dates, comet='Halley').order_by('pk'):
+                    ephemerides.setdefault(row.date, row)
+                item.context['expanded_ephemeris'] = ephemerides
+            if observations and 'file' in item.fields:
+                file_ids = {observation.idxfileid_id for observation in observations}
+                paths = {}
+                links = IhwFileFilepath.objects.filter(fileid_id__in=file_ids).order_by(
+                    'fileid_id', 'filepathid_id',
+                ).values_list('fileid_id', 'filepathid__dirpath', 'fileid__filename')
+                for file_id, directory, filename in links:
+                    paths.setdefault(file_id, f'{directory}/{filename}')
+                item.context['expanded_file_paths'] = paths
+        return serializer
+
+
+class ObservationListView(ObservationSelectionMixin, ListAPIView):
     permission_classes = (AllowAny,)
     pagination_class = ObservationPagination
     serializer_class = ObservationSummarySerializer
@@ -456,7 +520,7 @@ class ObservationListView(ListAPIView):
         ).order_by(values['ordering'])
 
 
-class ObservationDetailView(RetrieveAPIView):
+class ObservationDetailView(ObservationSelectionMixin, RetrieveAPIView):
     permission_classes = (AllowAny,)
     serializer_class = ObservationSerializer
 

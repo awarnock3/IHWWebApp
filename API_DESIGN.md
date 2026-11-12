@@ -764,7 +764,7 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [x] Date-range and single-date ephemeris endpoints (reuse `IhwEphemeris`; distinct from Phase 1 per-observation ephemeris)
 - [x] Statistics endpoints (cached aggregates)
 - [x] FITS header / PDS label endpoints reusing `core.fits_utils` and `core.archive_utils`; 503 `archive_unavailable` when unmounted
-- [ ] Implement `fields` on paginated lists and `expand` on observation list/detail as defined in the v1 spec; contract tests verify partial schemas and null relation behavior
+- [x] Implement `fields` on paginated lists and `expand` on observation list/detail as defined in the v1 spec; contract tests verify partial schemas and null relation behavior
 
 ### Phase 3: Hardening
 - [ ] Rate limiting (DRF throttles) with `X-RateLimit-*` headers declared in spec

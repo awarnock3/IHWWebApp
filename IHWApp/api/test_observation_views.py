@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 
 from django.db import connection
 from django.test import RequestFactory, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from core.models import (
     IdxMetaAmvis,
@@ -127,6 +128,158 @@ class ObservationAPITests(TransactionTestCase):
         self.assertEqual(result['file_id'], self.archive_file.pk)
         self.assertEqual(result['file_type'], 'FITS')
         self.assertIsNone(result['solar_distance'])
+
+    def test_observation_fields_project_list_and_detail(self):
+        cases = (
+            ('/api/v1/observations/?fields=observer', '/observations/', True),
+            (
+                f'/api/v1/observations/{self.observation.pk}/?fields=observer',
+                '/observations/{id}/',
+                False,
+            ),
+        )
+        for url, template, is_list in cases:
+            with self.subTest(url=url):
+                response = assert_matches_contract(self, url, template, 200)
+                data = response.json()
+                item = data['results'][0] if is_list else data
+                self.assertEqual(item, {
+                    'id': self.observation.pk,
+                    'observer': 'Test Observer',
+                })
+                if is_list:
+                    self.assertEqual(data['count'], 1)
+
+    def test_observation_fields_and_expand_reject_invalid_names(self):
+        routes = (
+            '/api/v1/observations/',
+            f'/api/v1/observations/{self.observation.pk}/',
+        )
+        for route in routes:
+            for query in ('fields=bogus', 'fields=', 'fields=id,', 'expand=bogus', 'expand='):
+                with self.subTest(route=route, query=query):
+                    response = self.client.get(f'{route}?{query}', HTTP_HOST='localhost')
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(response.json()['error']['code'], 'invalid_parameter')
+
+    def test_observation_expand_includes_relations_and_nulls(self):
+        IhwEphemeris.objects.create(
+            comet='Halley', fileid=self.archive_file, date=date(1985, 12, 7),
+            r=Decimal('1.25'),
+        )
+        IdxMetaAmvis.objects.create(
+            meta_common=self.observation, magnitude=Decimal('5.1'),
+        )
+        second = IdxMetaCommon.objects.create(
+            network=self.network,
+            date_obs=datetime(1985, 12, 8, 3, 15, tzinfo=timezone.utc),
+            net_num=9,
+            syscode='SYS03',
+            observer='Other Observer',
+            note_flag=0,
+            object='Halley',
+            idxfileid=self.archive_file,
+            linenum=12,
+        )
+        query = '?expand=metadata,ephemeris,file&ordering=date_obs'
+        response = assert_matches_contract(
+            self, f'/api/v1/observations/{query}', '/observations/', 200,
+        )
+        first_item, second_item = response.json()['results']
+        self.assertEqual(first_item['id'], self.observation.pk)
+        self.assertEqual(first_item['metadata']['fields']['magnitude'], 5.1)
+        self.assertEqual(first_item['ephemeris']['r'], 1.25)
+        self.assertEqual(first_item['file']['id'], self.archive_file.pk)
+        self.assertEqual(second_item['id'], second.pk)
+        self.assertIsNone(second_item['metadata'])
+        self.assertIsNone(second_item['ephemeris'])
+        self.assertEqual(second_item['file']['id'], self.archive_file.pk)
+
+        detail = assert_matches_contract(
+            self,
+            f'/api/v1/observations/{self.observation.pk}/?expand=metadata,ephemeris,file',
+            '/observations/{id}/',
+            200,
+        ).json()
+        for name in ('metadata', 'ephemeris', 'file'):
+            self.assertEqual(detail[name], first_item[name])
+
+    def test_observation_fields_control_expanded_relations(self):
+        for route, template in (
+            ('/api/v1/observations/', '/observations/'),
+            (f'/api/v1/observations/{self.observation.pk}/', '/observations/{id}/'),
+        ):
+            with self.subTest(route=route):
+                response = assert_matches_contract(
+                    self,
+                    f'{route}?fields=observer,metadata&expand=metadata,ephemeris',
+                    template,
+                    200,
+                )
+                data = response.json()
+                item = data['results'][0] if 'results' in data else data
+                self.assertEqual(item, {
+                    'id': self.observation.pk,
+                    'observer': 'Test Observer',
+                    'metadata': None,
+                })
+
+                response = self.client.get(
+                    f'{route}?fields=metadata', HTTP_HOST='localhost',
+                )
+                data = response.json()
+                item = data['results'][0] if 'results' in data else data
+                self.assertEqual(item, {'id': self.observation.pk})
+
+    def test_expanding_a_page_does_not_query_each_observation(self):
+        for number in range(5):
+            IdxMetaCommon.objects.create(
+                network=self.network,
+                date_obs=datetime(1985, 12, 7, 3, 15, tzinfo=timezone.utc),
+                net_num=20 + number,
+                syscode='SYS03',
+                observer='Other Observer',
+                note_flag=0,
+                object='Halley',
+                idxfileid=self.archive_file,
+                linenum=20 + number,
+            )
+        with CaptureQueriesContext(connection) as one_query:
+            response = self.client.get(
+                '/api/v1/observations/?limit=1&expand=metadata,ephemeris,file',
+                HTTP_HOST='localhost',
+            )
+        self.assertEqual(response.status_code, 200)
+        with CaptureQueriesContext(connection) as page_queries:
+            response = self.client.get(
+                '/api/v1/observations/?limit=10&expand=metadata,ephemeris,file',
+                HTTP_HOST='localhost',
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()['results']), 6)
+        self.assertLessEqual(len(page_queries), len(one_query) + 1)
+
+    def test_expanded_file_matches_file_endpoint_with_multiple_paths(self):
+        first_path = IhwFilepath.objects.create(dirpath='records/first')
+        second_path = IhwFilepath.objects.create(dirpath='records/second')
+        IhwFileFilepath.objects.create(fileid=self.archive_file, filepathid=second_path)
+        IhwFileFilepath.objects.create(fileid=self.archive_file, filepathid=first_path)
+        with TemporaryDirectory() as archive_root:
+            path = Path(archive_root) / 'records' / 'first'
+            path.mkdir(parents=True)
+            (path / 'observation.lbl').touch()
+            with override_settings(IHW_ARCHIVE_ROOT=archive_root):
+                expanded = self.client.get(
+                    '/api/v1/observations/?expand=file',
+                    HTTP_HOST='localhost',
+                ).json()['results'][0]['file']
+                direct = self.client.get(
+                    f'/api/v1/observations/{self.observation.pk}/file/',
+                    HTTP_HOST='localhost',
+                ).json()
+        self.assertEqual(expanded, direct)
+        self.assertEqual(expanded['path'], 'records/first/observation.fit')
+        self.assertTrue(expanded['has_pds_label'])
 
     def test_cors_allows_get_and_options_on_api_only(self):
         response = self.client.get(

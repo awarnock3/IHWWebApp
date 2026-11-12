@@ -14,6 +14,7 @@ from core.models import (
     IhwFiles,
     IhwNetwork,
     IhwSubnet,
+    get_discipline_metadata,
     get_subnet_metadata_model,
 )
 
@@ -139,6 +140,9 @@ class ObservationSummarySerializer(serializers.ModelSerializer):
     file_id = serializers.IntegerField(source='idxfileid_id')
     file_type = serializers.CharField(source='idxfileid.type')
     solar_distance = serializers.FloatField(read_only=True, allow_null=True)
+    metadata = serializers.SerializerMethodField()
+    ephemeris = serializers.SerializerMethodField()
+    file = serializers.SerializerMethodField()
 
     class Meta:
         model = IdxMetaCommon
@@ -154,10 +158,30 @@ class ObservationSummarySerializer(serializers.ModelSerializer):
             'file_id',
             'file_type',
             'solar_distance',
+            'metadata',
+            'ephemeris',
+            'file',
         )
 
     def get_subnet(self, observation):
         return SubnetReferenceSerializer(observation.idxfileid.subnet).data
+
+    def get_metadata(self, observation):
+        if 'expanded_metadata' in self.context:
+            metadata = self.context['expanded_metadata'].get(observation.pk)
+        else:
+            metadata = get_discipline_metadata(observation)
+        return ObservationMetadataSerializer(metadata).data if metadata is not None else None
+
+    def get_ephemeris(self, observation):
+        if 'expanded_ephemeris' in self.context:
+            ephemeris = self.context['expanded_ephemeris'].get(observation.date_obs.date())
+        else:
+            ephemeris = IhwEphemeris.for_date(observation.date_obs)
+        return EphemerisSerializer(ephemeris).data if ephemeris is not None else None
+
+    def get_file(self, observation):
+        return ArchiveFileSerializer(observation.idxfileid, context=self.context).data
 
 
 class ObservationSerializer(ObservationSummarySerializer):
@@ -228,12 +252,14 @@ class ArchiveFileSerializer(serializers.ModelSerializer):
         )
 
     def get_path(self, archive_file):
+        if 'expanded_file_paths' in self.context:
+            return self.context['expanded_file_paths'].get(archive_file.pk)
         return archive_file.get_relative_path()
 
     def _find_archive_file(self, archive_file, finder):
         if not is_archive_available():
             return None
-        relative_path = archive_file.get_relative_path()
+        relative_path = self.get_path(archive_file)
         if not relative_path:
             return False
 
