@@ -14,9 +14,18 @@ get:
   responses:
     "200":
       description: A page of subnets.
+      headers:
+        X-RateLimit-Limit:
+          $ref: ../components/headers/RateLimitLimit.yaml
+        X-RateLimit-Remaining:
+          $ref: ../components/headers/RateLimitRemaining.yaml
+        X-RateLimit-Reset:
+          $ref: ../components/headers/RateLimitReset.yaml
       content:
         application/json:
           schema:
             $ref: ../components/schemas/SubnetPage.yaml
     "400":
       $ref: ../components/responses/BadRequest.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml

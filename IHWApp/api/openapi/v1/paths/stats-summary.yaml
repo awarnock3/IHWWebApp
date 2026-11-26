@@ -6,9 +6,35 @@ get:
   responses:
     "200":
       description: Aggregate archive counts and observation date range.
+      headers:
+        X-RateLimit-Limit:
+          $ref: ../components/headers/RateLimitLimit.yaml
+        X-RateLimit-Remaining:
+          $ref: ../components/headers/RateLimitRemaining.yaml
+        X-RateLimit-Reset:
+          $ref: ../components/headers/RateLimitReset.yaml
+        Cache-Control:
+          $ref: ../components/headers/CacheControl.yaml
+        ETag:
+          $ref: ../components/headers/ETag.yaml
       content:
         application/json:
           schema:
             $ref: ../components/schemas/StatsSummary.yaml
+    "304":
+      description: The cached summary is unchanged.
+      headers:
+        X-RateLimit-Limit:
+          $ref: ../components/headers/RateLimitLimit.yaml
+        X-RateLimit-Remaining:
+          $ref: ../components/headers/RateLimitRemaining.yaml
+        X-RateLimit-Reset:
+          $ref: ../components/headers/RateLimitReset.yaml
+        Cache-Control:
+          $ref: ../components/headers/CacheControl.yaml
+        ETag:
+          $ref: ../components/headers/ETag.yaml
     "400":
       $ref: ../components/responses/BadRequest.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml

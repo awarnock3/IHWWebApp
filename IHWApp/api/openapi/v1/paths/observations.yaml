@@ -5,7 +5,11 @@ get:
   summary: Search observations
   description: |
     Lists observations with an associated archive file. File-less observations
-    are not exposed by the API.
+    are not exposed by the API. Send `Accept: text/csv` to stream all matching
+    rows as an `observations.csv` attachment; in that representation `limit`
+    and `offset` are ignored, while `fields` and `expand` return `400` because
+    CSV columns are fixed. Text cells that could be interpreted as spreadsheet
+    formulas are prefixed with an apostrophe.
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
@@ -63,10 +67,25 @@ get:
       schema: {type: string, maxLength: 16}
   responses:
     "200":
-      description: A page of observations.
+      description: A page of observations, or all matching rows when requesting text/csv.
+      headers:
+        X-RateLimit-Limit:
+          $ref: ../components/headers/RateLimitLimit.yaml
+        X-RateLimit-Remaining:
+          $ref: ../components/headers/RateLimitRemaining.yaml
+        X-RateLimit-Reset:
+          $ref: ../components/headers/RateLimitReset.yaml
       content:
         application/json:
           schema:
             $ref: ../components/schemas/ObservationPage.yaml
+        text/csv:
+          schema:
+            type: string
+          example: |
+            id,date_obs,network_code,network_name,subnet_code,subnet_name,observer,syscode,object,net_num,file_id,file_type,solar_distance
+            324005,1985-12-07T00:00:00Z,AM,Amateur,AMV,Visual,Example Observer,AMV,HALLEY,3239,456789,data,1.234
     "400":
       $ref: ../components/responses/BadRequest.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml

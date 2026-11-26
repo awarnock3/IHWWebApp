@@ -15,6 +15,13 @@ get:
   responses:
     "200":
       description: Matching ephemeris rows for the date.
+      headers:
+        X-RateLimit-Limit:
+          $ref: ../components/headers/RateLimitLimit.yaml
+        X-RateLimit-Remaining:
+          $ref: ../components/headers/RateLimitRemaining.yaml
+        X-RateLimit-Reset:
+          $ref: ../components/headers/RateLimitReset.yaml
       content:
         application/json:
           schema:
@@ -23,3 +30,5 @@ get:
               $ref: ../components/schemas/Ephemeris.yaml
     "404":
       $ref: ../components/responses/NotFound.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml

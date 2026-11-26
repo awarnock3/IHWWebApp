@@ -165,3 +165,19 @@ class StatisticsAPITests(TransactionTestCase):
             self.assertEqual(self.client.get('/api/v1/stats/summary/').json()['total_files'], 3)
             clock.time.return_value = now + 24 * 60 * 60 + 1
             self.assertEqual(self.client.get('/api/v1/stats/summary/').json()['total_files'], 4)
+
+    def test_statistics_support_etag_revalidation(self):
+        response = self.client.get('/api/v1/stats/summary/', HTTP_HOST='localhost')
+
+        self.assertEqual(response.status_code, 200)
+        etag = response['ETag']
+        self.assertIn('max-age=86400', response['Cache-Control'])
+
+        cached = self.client.get(
+            '/api/v1/stats/summary/',
+            HTTP_HOST='localhost',
+            HTTP_IF_NONE_MATCH=etag,
+        )
+
+        self.assertEqual(cached.status_code, 304)
+        self.assertEqual(cached.content, b'')

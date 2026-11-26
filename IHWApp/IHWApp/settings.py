@@ -91,12 +91,20 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'api.middleware.APIResponseMiddleware',
 ]
 
 CORS_URLS_REGEX = r'^/api/v1/.*$'
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_METHODS = ['GET', 'OPTIONS']
 CORS_ALLOW_HEADERS = ['content-type', 'authorization']
+CORS_EXPOSE_HEADERS = [
+    'ETag',
+    'Retry-After',
+    'X-RateLimit-Limit',
+    'X-RateLimit-Remaining',
+    'X-RateLimit-Reset',
+]
 
 ROOT_URLCONF = 'IHWApp.urls'
 
@@ -148,7 +156,15 @@ else:
 
 REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'api.exceptions.api_exception_handler',
+    'DEFAULT_THROTTLE_CLASSES': [
+        'api.throttling.ApiAnonymousRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '100/hour',
+    },
 }
+
+API_SLOW_REQUEST_SECONDS = float(os.environ.get('API_SLOW_REQUEST_SECONDS', '1.0'))
 
 
 # Password validation

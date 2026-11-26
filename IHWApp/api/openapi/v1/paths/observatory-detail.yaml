@@ -12,9 +12,18 @@ get:
   responses:
     "200":
       description: Observatory code and location.
+      headers:
+        X-RateLimit-Limit:
+          $ref: ../components/headers/RateLimitLimit.yaml
+        X-RateLimit-Remaining:
+          $ref: ../components/headers/RateLimitRemaining.yaml
+        X-RateLimit-Reset:
+          $ref: ../components/headers/RateLimitReset.yaml
       content:
         application/json:
           schema:
             $ref: ../components/schemas/Observatory.yaml
     "404":
       $ref: ../components/responses/NotFound.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml

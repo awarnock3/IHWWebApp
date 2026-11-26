@@ -1,0 +1,2 @@
+description: Unix timestamp when the oldest request in the window expires.
+schema: {type: integer, format: int64}

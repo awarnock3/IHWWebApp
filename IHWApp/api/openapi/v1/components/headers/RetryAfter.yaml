@@ -1,0 +1,2 @@
+description: Seconds until another request may be accepted.
+schema: {type: integer, minimum: 0}

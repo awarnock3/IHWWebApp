@@ -1,0 +1,2 @@
+description: Entity tag for conditional GET revalidation.
+schema: {type: string}

@@ -1,23 +1,25 @@
+import csv
 import json
 import re
 from datetime import date, datetime, timezone
+from io import StringIO
 from pathlib import Path
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
-from django.http import HttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from django.db.models import Count, Max, Min, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
 from django.utils.decorators import method_decorator
-from django.views.decorators.cache import cache_page
+from django.views.decorators.cache import cache_control, cache_page
 from rest_framework import serializers
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.exceptions import NotFound
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.permissions import AllowAny
-from rest_framework.renderers import BaseRenderer, JSONRenderer
+from rest_framework.renderers import BaseRenderer, BrowsableAPIRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -63,6 +65,68 @@ class PlainTextRenderer(BaseRenderer):
 
     def render(self, data, accepted_media_type=None, renderer_context=None):
         return data.encode(self.charset)
+
+
+class CSVRenderer(BaseRenderer):
+    media_type = 'text/csv'
+    format = 'csv'
+    charset = 'utf-8'
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        if not isinstance(data, (str, bytes)):
+            raise TypeError('CSV responses must be streamed by the observation list view.')
+        return data.encode(self.charset) if isinstance(data, str) else data
+
+
+OBSERVATION_CSV_FIELDS = (
+    'id',
+    'date_obs',
+    'network_code',
+    'network_name',
+    'subnet_code',
+    'subnet_name',
+    'observer',
+    'syscode',
+    'object',
+    'net_num',
+    'file_id',
+    'file_type',
+    'solar_distance',
+)
+
+
+def observation_csv_rows(queryset):
+    def write_row(row):
+        safe_row = tuple(
+            "'" + value
+            if isinstance(value, str)
+            and value.lstrip(' \t\r\n')[:1] in {'=', '+', '-', '@'}
+            else value
+            for value in row
+        )
+        output = StringIO(newline='')
+        csv.writer(output).writerow(safe_row)
+        return output.getvalue()
+
+    yield write_row(OBSERVATION_CSV_FIELDS)
+    for observation in queryset.iterator(chunk_size=2000):
+        archive_file = observation.idxfileid
+        subnet = archive_file.subnet
+        yield write_row((
+            observation.pk,
+            observation.date_obs.isoformat(),
+            observation.network.discipline,
+            observation.network.name,
+            subnet.subnet,
+            subnet.subnet_name,
+            observation.observer,
+            observation.syscode,
+            observation.object,
+            observation.net_num,
+            archive_file.fileid,
+            archive_file.type,
+            observation.solar_distance,
+        ))
 
 
 def load_openapi_spec():
@@ -513,6 +577,25 @@ class ObservationListView(ObservationSelectionMixin, ListAPIView):
     permission_classes = (AllowAny,)
     pagination_class = ObservationPagination
     serializer_class = ObservationSummarySerializer
+    renderer_classes = (JSONRenderer, BrowsableAPIRenderer, CSVRenderer)
+
+    def list(self, request, *args, **kwargs):
+        if request.accepted_renderer.format != 'csv':
+            return super().list(request, *args, **kwargs)
+        for field in ('fields', 'expand'):
+            if field in request.query_params:
+                request.accepted_renderer = JSONRenderer()
+                request.accepted_media_type = 'application/json'
+                raise serializers.ValidationError({
+                    field: 'CSV exports use the fixed columns documented by the API.',
+                })
+        queryset = self.filter_queryset(self.get_queryset())
+        response = StreamingHttpResponse(
+            observation_csv_rows(queryset),
+            content_type='text/csv; charset=utf-8',
+        )
+        response['Content-Disposition'] = 'attachment; filename="observations.csv"'
+        return response
 
     def get_queryset(self):
         filters = ObservationFilterSerializer(data=self.request.query_params)
@@ -647,11 +730,13 @@ class ObservationPdsLabelView(ArchiveSidecarView):
         })
 
 
+@cache_control(public=True, max_age=3600)
 def openapi_yaml(request):
     bundle = (OPENAPI_BUNDLE_DIR / 'openapi.yaml').read_bytes()
     return HttpResponse(bundle, content_type='application/yaml')
 
 
+@cache_control(public=True, max_age=3600)
 def openapi_json(request):
     bundle = (OPENAPI_BUNDLE_DIR / 'openapi.json').read_bytes()
     return HttpResponse(bundle, content_type='application/json')

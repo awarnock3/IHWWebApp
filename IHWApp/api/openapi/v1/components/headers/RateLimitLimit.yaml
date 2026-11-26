@@ -1,0 +1,2 @@
+description: Maximum anonymous requests allowed in the rolling window.
+schema: {type: integer, minimum: 1}

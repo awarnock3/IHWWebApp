@@ -1,0 +1,16 @@
+description: The anonymous client exceeded the API request limit.
+headers:
+  X-RateLimit-Limit:
+    $ref: ../headers/RateLimitLimit.yaml
+  X-RateLimit-Remaining:
+    $ref: ../headers/RateLimitRemaining.yaml
+  X-RateLimit-Reset:
+    $ref: ../headers/RateLimitReset.yaml
+  Retry-After:
+    $ref: ../headers/RetryAfter.yaml
+content:
+  application/json:
+    schema:
+      $ref: ../schemas/Error.yaml
+    example:
+      error: {code: rate_limited, message: "Request was throttled", status: 429}

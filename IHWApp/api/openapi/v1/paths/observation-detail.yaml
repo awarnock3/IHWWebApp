@@ -11,6 +11,13 @@ get:
   responses:
     "200":
       description: The observation.
+      headers:
+        X-RateLimit-Limit:
+          $ref: ../components/headers/RateLimitLimit.yaml
+        X-RateLimit-Remaining:
+          $ref: ../components/headers/RateLimitRemaining.yaml
+        X-RateLimit-Reset:
+          $ref: ../components/headers/RateLimitReset.yaml
       content:
         application/json:
           schema:
@@ -19,3 +26,5 @@ get:
       $ref: ../components/responses/NotFound.yaml
     "400":
       $ref: ../components/responses/BadRequest.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml

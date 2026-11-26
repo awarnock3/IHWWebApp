@@ -9,7 +9,16 @@ get:
   responses:
     "200":
       description: API identity.
+      headers:
+        X-RateLimit-Limit:
+          $ref: ../components/headers/RateLimitLimit.yaml
+        X-RateLimit-Remaining:
+          $ref: ../components/headers/RateLimitRemaining.yaml
+        X-RateLimit-Reset:
+          $ref: ../components/headers/RateLimitReset.yaml
       content:
         application/json:
           schema:
             $ref: ../components/schemas/Identity.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml

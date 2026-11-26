@@ -1,5 +1,7 @@
+import csv
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -128,6 +130,94 @@ class ObservationAPITests(TransactionTestCase):
         self.assertEqual(result['file_id'], self.archive_file.pk)
         self.assertEqual(result['file_type'], 'FITS')
         self.assertIsNone(result['solar_distance'])
+
+    def test_csv_export_streams_filtered_observations_without_pagination(self):
+        second = IdxMetaCommon.objects.create(
+            network=self.network,
+            date_obs=datetime(1985, 12, 8, 3, 15, tzinfo=timezone.utc),
+            net_num=9,
+            syscode='SYS03',
+            observer='Test Observer Two',
+            note_flag=0,
+            object='Halley',
+            idxfileid=self.archive_file,
+            linenum=12,
+        )
+
+        response = self.client.get(
+            '/api/v1/observations/?observer=Test&limit=1&ordering=date_obs',
+            HTTP_HOST='localhost',
+            HTTP_ACCEPT='text/csv',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.streaming)
+        self.assertEqual(response['Content-Type'], 'text/csv; charset=utf-8')
+        self.assertEqual(
+            response['Content-Disposition'],
+            'attachment; filename="observations.csv"',
+        )
+        body = b''.join(response.streaming_content).decode()
+        self.assertEqual(
+            body,
+            'id,date_obs,network_code,network_name,subnet_code,subnet_name,observer,'
+            'syscode,object,net_num,file_id,file_type,solar_distance\r\n'
+            f'{self.observation.pk},1985-12-07T03:15:00+00:00,AMAT,Amateur,AMV,Visual,'
+            f'Test Observer,SYS01,Halley,7,{self.archive_file.pk},FITS,\r\n'
+            f'{second.pk},1985-12-08T03:15:00+00:00,AMAT,Amateur,AMV,Visual,'
+            f'Test Observer Two,SYS03,Halley,9,{self.archive_file.pk},FITS,\r\n',
+        )
+
+    def test_csv_export_reads_related_fields_without_per_row_queries(self):
+        for number in range(8):
+            IdxMetaCommon.objects.create(
+                network=self.network,
+                date_obs=datetime(1985, 12, 9 + number, 3, 15, tzinfo=timezone.utc),
+                net_num=20 + number,
+                syscode='SYS03',
+                observer=f'Observer {number}',
+                note_flag=0,
+                object='Halley',
+                idxfileid=self.archive_file,
+                linenum=20 + number,
+            )
+
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(
+                '/api/v1/observations/',
+                HTTP_HOST='localhost',
+                HTTP_ACCEPT='text/csv',
+            )
+            body = b''.join(response.streaming_content)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(body.count(b'\r\n'), 10)
+        self.assertEqual(len(queries), 1)
+
+    def test_csv_export_escapes_spreadsheet_formulas_in_text_cells(self):
+        self.observation.observer = ' =1+1'
+        self.observation.save(update_fields=['observer'])
+
+        response = self.client.get(
+            '/api/v1/observations/',
+            HTTP_HOST='localhost',
+            HTTP_ACCEPT='text/csv',
+        )
+        rows = list(csv.reader(StringIO(b''.join(response.streaming_content).decode())))
+
+        self.assertEqual(rows[1][6], "' =1+1")
+
+    def test_csv_export_rejects_json_projection_parameters_as_json_errors(self):
+        for parameter in ('fields=observer', 'expand=file'):
+            with self.subTest(parameter=parameter):
+                response = self.client.get(
+                    f'/api/v1/observations/?{parameter}',
+                    HTTP_HOST='localhost',
+                    HTTP_ACCEPT='text/csv',
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response['Content-Type'], 'application/json')
+                self.assertEqual(response.json()['error']['code'], 'invalid_parameter')
 
     def test_observation_fields_project_list_and_detail(self):
         cases = (
@@ -342,6 +432,15 @@ class ObservationAPITests(TransactionTestCase):
             '/api/v1/observations/', HTTP_ORIGIN='https://example.org'
         )
         self.assertEqual(response['Access-Control-Allow-Origin'], '*')
+        exposed_headers = response['Access-Control-Expose-Headers'].lower()
+        for header in (
+            'etag',
+            'retry-after',
+            'x-ratelimit-limit',
+            'x-ratelimit-remaining',
+            'x-ratelimit-reset',
+        ):
+            self.assertIn(header, exposed_headers)
 
         preflight = self.client.options(
             '/api/v1/observations/',

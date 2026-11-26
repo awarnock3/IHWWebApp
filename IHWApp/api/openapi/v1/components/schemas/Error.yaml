@@ -7,6 +7,7 @@ properties:
     properties:
       code:
         type: string
-        enum: [invalid_parameter, not_found, archive_unavailable, internal_error]
+        enum: [invalid_parameter, not_found, rate_limited, archive_unavailable, internal_error]
+        x-extensible-enum: [invalid_parameter, not_found, rate_limited, archive_unavailable, internal_error]
       message: {type: string}
       status: {type: integer}

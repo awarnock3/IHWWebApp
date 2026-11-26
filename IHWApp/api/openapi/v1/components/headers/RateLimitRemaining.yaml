@@ -1,0 +1,2 @@
+description: Requests remaining in the current rolling window.
+schema: {type: integer, minimum: 0}

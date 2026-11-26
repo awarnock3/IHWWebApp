@@ -18,9 +18,15 @@ info:
     - All timestamps are UTC (ISO 8601).
     - Distances are in astronomical units (AU); angles in degrees.
     - The API is read-only.
+    - Anonymous API operation requests are limited to 100 per hour per client
+      IP. Operation responses include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and
+      `X-RateLimit-Reset`; throttled requests return `429`.
     - Metadata endpoints work from the database alone. Endpoints that read
       archive files (`fits-header`, `pds-label`) return `503` when the archive
       volume is not mounted.
+    - Statistics responses are cached for 24 hours and support ETag
+      revalidation. OpenAPI bundle responses are cached for one hour and
+      support ETag revalidation.
     - Spec-first: this document is the source of truth for the contract.
   license:
     name: MIT License
@@ -58,10 +64,19 @@ paths:
       responses:
         '200':
           description: API identity.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Identity'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /help/:
     get:
       operationId: getHelp
@@ -75,10 +90,19 @@ paths:
       responses:
         '200':
           description: Operation index.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Help'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /observations/:
     get:
       operationId: listObservations
@@ -88,7 +112,11 @@ paths:
       summary: Search observations
       description: |
         Lists observations with an associated archive file. File-less observations
-        are not exposed by the API.
+        are not exposed by the API. Send `Accept: text/csv` to stream all matching
+        rows as an `observations.csv` attachment; in that representation `limit`
+        and `offset` are ignored, while `fields` and `expand` return `400` because
+        CSV columns are fixed. Text cells that could be interpreted as spreadsheet
+        formulas are prefixed with an apostrophe.
       parameters:
         - $ref: '#/components/parameters/limit'
         - $ref: '#/components/parameters/offset'
@@ -169,13 +197,28 @@ paths:
             maxLength: 16
       responses:
         '200':
-          description: A page of observations.
+          description: A page of observations, or all matching rows when requesting text/csv.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ObservationPage'
+            text/csv:
+              schema:
+                type: string
+              example: |
+                id,date_obs,network_code,network_name,subnet_code,subnet_name,observer,syscode,object,net_num,file_id,file_type,solar_distance
+                324005,1985-12-07T00:00:00Z,AM,Amateur,AMV,Visual,Example Observer,AMV,HALLEY,3239,456789,data,1.234
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /observations/{id}/:
     parameters:
       - $ref: '#/components/parameters/observationId'
@@ -191,6 +234,13 @@ paths:
       responses:
         '200':
           description: The observation.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
@@ -199,6 +249,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /observations/{id}/metadata/:
     parameters:
       - $ref: '#/components/parameters/observationId'
@@ -215,12 +267,21 @@ paths:
       responses:
         '200':
           description: Discipline-specific metadata.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ObservationMetadata'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /observations/{id}/ephemeris/:
     parameters:
       - $ref: '#/components/parameters/observationId'
@@ -234,12 +295,21 @@ paths:
       responses:
         '200':
           description: Ephemeris entry.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ephemeris'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /observations/{id}/file/:
     parameters:
       - $ref: '#/components/parameters/observationId'
@@ -255,12 +325,21 @@ paths:
       responses:
         '200':
           description: File record.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ArchiveFile'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /observations/{id}/fits-header/:
     parameters:
       - $ref: '#/components/parameters/observationId'
@@ -277,6 +356,13 @@ paths:
       responses:
         '200':
           description: FITS header.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
@@ -287,6 +373,8 @@ paths:
                 description: Raw FITS cards, one 80-character card per line.
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/ArchiveUnavailable'
   /observations/{id}/pds-label/:
@@ -304,6 +392,13 @@ paths:
       responses:
         '200':
           description: PDS label.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
@@ -314,6 +409,8 @@ paths:
                 description: Raw PDS label text.
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/ArchiveUnavailable'
   /networks/:
@@ -330,12 +427,21 @@ paths:
       responses:
         '200':
           description: A page of networks.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/NetworkPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /subnets/:
     get:
       operationId: listSubnets
@@ -356,12 +462,21 @@ paths:
       responses:
         '200':
           description: A page of subnets.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SubnetPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /observatories/:
     get:
       operationId: listObservatories
@@ -381,12 +496,21 @@ paths:
       responses:
         '200':
           description: A page of observatory codes.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ObservatoryPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /observatories/{id}/:
     parameters:
       - name: id
@@ -405,12 +529,21 @@ paths:
       responses:
         '200':
           description: Observatory code and location.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Observatory'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /observers/:
     get:
       operationId: listObservers
@@ -431,12 +564,21 @@ paths:
       responses:
         '200':
           description: A page of observer summaries.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ObserverPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /ephemeris/:
     get:
       operationId: listEphemeris
@@ -476,12 +618,21 @@ paths:
       responses:
         '200':
           description: A page of ephemeris rows.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/EphemerisPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /ephemeris/{date}/:
     parameters:
       - name: date
@@ -503,6 +654,13 @@ paths:
       responses:
         '200':
           description: Matching ephemeris rows for the date.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
@@ -511,6 +669,8 @@ paths:
                   $ref: '#/components/schemas/Ephemeris'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /stats/summary/:
     get:
       operationId: getStatsSummary
@@ -521,12 +681,38 @@ paths:
       responses:
         '200':
           description: Aggregate archive counts and observation date range.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            ETag:
+              $ref: '#/components/headers/ETag'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatsSummary'
+        '304':
+          description: The cached summary is unchanged.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            ETag:
+              $ref: '#/components/headers/ETag'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /stats/by-network/:
     get:
       operationId: getStatsByNetwork
@@ -537,12 +723,38 @@ paths:
       responses:
         '200':
           description: Observation, file, and observer counts grouped by network.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            ETag:
+              $ref: '#/components/headers/ETag'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatsByNetwork'
+        '304':
+          description: The cached network statistics are unchanged.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            ETag:
+              $ref: '#/components/headers/ETag'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /stats/by-date/:
     get:
       operationId: getStatsByDate
@@ -580,13 +792,68 @@ paths:
       responses:
         '200':
           description: Observation counts grouped by calendar interval.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            ETag:
+              $ref: '#/components/headers/ETag'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatsByDate'
+        '304':
+          description: The cached timeline is unchanged.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            ETag:
+              $ref: '#/components/headers/ETag'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 components:
+  headers:
+    RateLimitLimit:
+      description: Maximum anonymous requests allowed in the rolling window.
+      schema:
+        type: integer
+        minimum: 1
+    RateLimitRemaining:
+      description: Requests remaining in the current rolling window.
+      schema:
+        type: integer
+        minimum: 0
+    RateLimitReset:
+      description: Unix timestamp when the oldest request in the window expires.
+      schema:
+        type: integer
+        format: int64
+    RetryAfter:
+      description: Seconds until another request may be accepted.
+      schema:
+        type: integer
+        minimum: 0
+    CacheControl:
+      description: Cache lifetime for this representation.
+      schema:
+        type: string
+    ETag:
+      description: Entity tag for conditional GET revalidation.
+      schema:
+        type: string
   schemas:
     Identity:
       type: object
@@ -640,6 +907,36 @@ components:
               type: string
             help:
               type: string
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+            - status
+          properties:
+            code:
+              type: string
+              enum:
+                - invalid_parameter
+                - not_found
+                - rate_limited
+                - archive_unavailable
+                - internal_error
+              x-extensible-enum:
+                - invalid_parameter
+                - not_found
+                - rate_limited
+                - archive_unavailable
+                - internal_error
+            message:
+              type: string
+            status:
+              type: integer
     Help:
       type: object
       required:
@@ -931,29 +1228,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ObservationSummary'
-    Error:
-      type: object
-      required:
-        - error
-      properties:
-        error:
-          type: object
-          required:
-            - code
-            - message
-            - status
-          properties:
-            code:
-              type: string
-              enum:
-                - invalid_parameter
-                - not_found
-                - archive_unavailable
-                - internal_error
-            message:
-              type: string
-            status:
-              type: integer
     Observation:
       allOf:
         - $ref: '#/components/schemas/ObservationSummary'
@@ -1405,6 +1679,81 @@ components:
               networks_active:
                 type: integer
                 minimum: 0
+  responses:
+    RateLimited:
+      description: The anonymous client exceeded the API request limit.
+      headers:
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitLimit'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        X-RateLimit-Reset:
+          $ref: '#/components/headers/RateLimitReset'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: rate_limited
+              message: Request was throttled
+              status: 429
+    BadRequest:
+      description: Invalid query parameter value.
+      headers:
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitLimit'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        X-RateLimit-Reset:
+          $ref: '#/components/headers/RateLimitReset'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: invalid_parameter
+              message: end_date must be on or after start_date
+              status: 400
+    NotFound:
+      description: Resource not found.
+      headers:
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitLimit'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        X-RateLimit-Reset:
+          $ref: '#/components/headers/RateLimitReset'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: not_found
+              message: Observation with ID 999999 not found
+              status: 404
+    ArchiveUnavailable:
+      description: Archive files are not mounted on the server.
+      headers:
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitLimit'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        X-RateLimit-Reset:
+          $ref: '#/components/headers/RateLimitReset'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: archive_unavailable
+              message: Archive files are not available
+              status: 503
   parameters:
     limit:
       name: limit
@@ -1468,37 +1817,3 @@ components:
         type: integer
         minimum: 1
       example: 324005
-  responses:
-    BadRequest:
-      description: Invalid query parameter value.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: invalid_parameter
-              message: end_date must be on or after start_date
-              status: 400
-    NotFound:
-      description: Resource not found.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: not_found
-              message: Observation with ID 999999 not found
-              status: 404
-    ArchiveUnavailable:
-      description: Archive files are not mounted on the server.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: archive_unavailable
-              message: Archive files are not available
-              status: 503

@@ -1,0 +1,2 @@
+description: Cache lifetime for this representation.
+schema: {type: string}

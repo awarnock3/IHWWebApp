@@ -28,6 +28,7 @@ def api_exception_handler(exc, context):
     error_codes = {
         status.HTTP_400_BAD_REQUEST: 'invalid_parameter',
         status.HTTP_404_NOT_FOUND: 'not_found',
+        status.HTTP_429_TOO_MANY_REQUESTS: 'rate_limited',
         status.HTTP_503_SERVICE_UNAVAILABLE: 'archive_unavailable',
     }
     response.data = {

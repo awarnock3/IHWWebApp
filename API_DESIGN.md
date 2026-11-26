@@ -1,6 +1,6 @@
 # IHW Archive REST API Design
 
-**Status:** Phase 0 contract approved; Phase 1 implementation in progress
+**Status:** Phases 0–2 complete; Phases 3–4 in progress
 **Version:** 1.0 (draft)  
 **Framework:** Django REST Framework (implementation) + hand-authored OpenAPI 3.1 (contract)  
 **Contract:** `api/openapi/v1/openapi.yaml` (source of truth)
@@ -88,11 +88,13 @@ The OpenAPI server URL is relative to the deployment host. Configure a deploymen
 
 The API is public and read-only; authentication is not part of the current contract. Revisit optional API keys only if a later deployment needs authenticated rate-limit tiers. Write operations and OAuth2 are out of scope.
 
-## Proposed Rate Limiting (Phase 3)
+## Rate Limiting (Phase 3)
 
-- **Public API (if throttling is enabled):** 100 requests/hour
-- Higher authenticated limits are not planned unless API keys are approved for a later deployment.
-- Planned headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
+- Anonymous clients are limited to 100 requests per hour per client IP.
+- API operation responses include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`; throttled requests return `429` with `Retry-After`. The static docs/OpenAPI bundle routes are not rate limited.
+- Configure a shared Django cache for multi-worker deployments so request counts are consistent between workers.
+- If the app is behind a trusted reverse proxy, configure DRF's `NUM_PROXIES` to match the proxy chain so client IP rate-limit keys are reliable.
+- Authentication and API keys are not part of the public, read-only v1 contract.
 
 ## Common Parameters
 
@@ -105,7 +107,9 @@ All paginated list endpoints support:
 
 `ordering` and resource filters are operation-specific. For observations, `network` is a comma-separated list of `ihw_network.discipline` codes, `subnet` is an exact `ihw_subnet.subnet` code, and when both are supplied the filters combine with AND. The API names are stable and may differ from the HTML search query-string names; the implementation maps both interfaces onto shared queryset semantics.
 
-The `fields` parameter selects top-level properties on each paged result item; it does not change the pagination envelope, unknown properties return `400`, and `id` remains when the item schema defines it. On observation list/detail operations, `expand` accepts `metadata`, `ephemeris`, and `file`; missing metadata or ephemeris rows are represented as `null`, while file expansion is always present for an exposed observation. If both parameters are supplied, `fields` controls which properties (including expansions) are returned. These query features are contracted in v1 and scheduled for Phase 2.
+The `fields` parameter selects top-level properties on each paged result item; it does not change the pagination envelope, unknown properties return `400`, and `id` remains when the item schema defines it. On observation list/detail operations, `expand` accepts `metadata`, `ephemeris`, and `file`; missing metadata or ephemeris rows are represented as `null`, while file expansion is always present for an exposed observation. If both parameters are supplied, `fields` controls which properties (including expansions) are returned. These Phase 2 query features are implemented.
+
+The observation list also supports `Accept: text/csv`. CSV streams every matching observation and applies the same search filters, but ignores `limit` and `offset`; `fields` and `expand` are rejected because CSV has a fixed column set. Potential spreadsheet formulas in text cells are escaped with a leading apostrophe.
 
 ## Endpoints
 
@@ -630,19 +634,21 @@ All errors follow consistent format:
 | 503 | `archive_unavailable` | Archive files not available |
 | 500 | `internal_error` | Server error |
 
-Rate-limit responses (`429`) are a Phase 3 addition; authentication errors are not part of the current public, read-only contract.
+Rate-limit responses use `429` and the standard `Error` envelope with code `rate_limited`; authentication errors are not part of the current public, read-only contract.
 
-## Proposed Response Headers (Phase 3)
+## Response Caching and Headers (Phase 3)
 
-If rate limiting is enabled, API responses include:
+Anonymous API responses include:
 
 ```
 Content-Type: application/json; charset=utf-8
 X-RateLimit-Limit: 100
 X-RateLimit-Remaining: 95
 X-RateLimit-Reset: 1609459200
-X-API-Version: 1.0
+Retry-After: 30
 ```
+
+Statistics endpoints use the existing 24-hour server-side cache and return an `ETag` for conditional GET revalidation. The served OpenAPI YAML/JSON bundles are cacheable for one hour and also return an `ETag`. Other live database responses are not cached.
 
 ## CORS
 
@@ -767,20 +773,32 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [x] Implement `fields` on paginated lists and `expand` on observation list/detail as defined in the v1 spec; contract tests verify partial schemas and null relation behavior
 
 ### Phase 3: Hardening
-- [ ] Rate limiting (DRF throttles) with `X-RateLimit-*` headers declared in spec
-- [ ] Optional API keys
-- [ ] Response caching, ETags
-- [ ] CSV bulk export (declared as `text/csv` responses in spec)
-- [ ] Published client packages generated from spec; `oasdiff` breaking-change gate
+- [x] Anonymous rate limiting at 100 requests/hour per client IP; declare rate-limit headers and `429` in the spec
+- [x] Conditional ETags for cached statistics and the served OpenAPI bundles; retain 24-hour statistics caching
+- [x] Stream filtered observation results as `text/csv`
+- [x] Add an `oasdiff` breaking-change gate for OpenAPI pull requests; only added response enum values are downgraded to warnings
+- [ ] Published client packages generated from the spec (deferred; no release/publishing target selected)
+- [ ] API keys (not planned for the public read-only v1 contract)
 
 ### Phase 4: Performance & Monitoring
-- [ ] Query optimization and DB indexing (332k+ rows in `idx_meta_common`)
-- [ ] API usage analytics, performance monitoring, error tracking
+- [x] Keep observation relation expansion and CSV serialization query-bounded; regression tests cover query counts
+- [x] Log slow API responses with method, path, status, and elapsed time through the `api.performance` logger
+- [x] Evaluate the candidate `idx_meta_common (network_id, date_obs)` index using representative API count and paginated queries
+- [ ] Review production query plans and any further index candidates with a DBA; do not change the legacy schema or add Django migrations without an agreed SQL patch
+- [ ] Integrate usage analytics and error tracking with the deployment's chosen monitoring stack
+
+The evaluated live MariaDB 11.8.6 instance contained 67,806 observations. On an isolated copy of its schema and data, the optimizer did not choose the candidate composite index for the tested date/network queries, and five warm-cache runs per query showed no consistent improvement. Do not add that index on this evidence; reassess against representative workloads and data on other instances. The live schema is authoritative: the repository's schema dump differs from the evaluated table and should not be used as evidence of its current indexes. Any recommended schema changes require a reusable SQL patch for the database instances.
 
 ### Deferred requirements (phase to be decided)
-- [ ] Add a read-only `POST /api/v1/evaluate` search endpoint accepting OpenAPI JSON structures as requests; it will not write to the database. Before implementation, agree on the request and response structures, evaluation semantics, validation, and errors; add the approved contract to OpenAPI. Review CORS, currently restricted to GET/OPTIONS, for browser-based POST requests.
-- [ ] Support substring matching for approved text-search parameters, including observer and observatory names. For example, `name=HOBAN` should match observer `A'HEARN,M/HOBAN,S`. The existing endpoints use `search` for case-insensitive partial matching; a `name` parameter is not yet part of the contract.
-- [ ] Owner to decide which parameters are permitted for searching each resource. Specify and review those parameters and their matching behavior in OpenAPI before implementation, then add contract and behavior tests.
+- [ ] Add a read-only `POST /api/v1/evaluate` observation search. Accept a JSON object with the existing observation GET parameter names and values, including comma-separated `network`; use the same filters, ordering, `fields`, `expand`, validation, and JSON error envelope. Return the GET JSON envelope with `next` and `previous` always `null`: `offset` selects the starting index and `limit` selects the number of results, defaulting to 50 and capped at 100. Add the contract to OpenAPI before implementation and allow browser POST requests through CORS.
+- [ ] Retain existing resource filters and add case-insensitive substring `name` filters on observers and observatories. Match the observer name and observatory name fields respectively; when both `name` and the existing `search` are supplied, combine them with AND. For example, observer `name=HOBAN` matches `A'HEARN,M/HOBAN,S`. Define the parameters in OpenAPI before implementation and add contract and behavior tests.
+- [ ] Consider additional search parameters and discipline-specific metadata filters separately; they are outside the initial `/evaluate` parity scope.
+
+#### Implementation steps
+1. Specify `/evaluate` and the observer and observatory `name` filters in OpenAPI; lint and review the contract.
+2. Implement POST observation-search parity with the agreed result slice and null pagination links; test filters, validation, CORS, and GET parity.
+3. Implement the observer and observatory `name` substring filters, combined with `search` using AND; test both.
+4. Regenerate the OpenAPI bundles and run contract and API tests.
 
 ### Definition of done (per endpoint)
 1. Defined in the spec with examples
