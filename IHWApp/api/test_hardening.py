@@ -1,6 +1,8 @@
-from django.http import StreamingHttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from django.core.cache import cache
 from django.test import RequestFactory, SimpleTestCase, override_settings
+from django.urls import resolve
+from prometheus_client import REGISTRY
 
 from .middleware import APIResponseMiddleware
 from .contract_testing import assert_matches_contract
@@ -84,3 +86,154 @@ class APIHardeningTests(SimpleTestCase):
             self.assertEqual(b''.join(response.streaming_content), b'data')
 
         self.assertIn('GET /api/v1/stream/', captured.output[0])
+
+    @override_settings(API_METRICS_ENABLED=True)
+    def test_metrics_count_api_requests_without_query_parameters(self):
+        labels = {'method': 'GET', 'route': 'api:identity', 'status': '200'}
+        before = REGISTRY.get_sample_value('ihw_api_requests_total', labels) or 0
+        response = self.client.get('/api/v1/identity/?observer=private', HTTP_HOST='localhost')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(REGISTRY.get_sample_value('ihw_api_requests_total', labels), before + 1)
+        count = REGISTRY.get_sample_value('ihw_api_request_duration_seconds_count', labels)
+        self.assertIsNotNone(count)
+        self.assertGreaterEqual(count, 1)
+
+    @override_settings(API_METRICS_ENABLED=True)
+    def test_metrics_use_route_names_instead_of_resource_identifiers(self):
+        labels = {'method': 'GET', 'route': 'api:observation-detail', 'status': '404'}
+        before = REGISTRY.get_sample_value('ihw_api_requests_total', labels) or 0
+        request = RequestFactory().get('/api/v1/observations/987654321/?q=private')
+        request.resolver_match = resolve('/api/v1/observations/987654321/')
+        APIResponseMiddleware(lambda _: HttpResponse(status=404))(request)
+        self.assertEqual(REGISTRY.get_sample_value('ihw_api_requests_total', labels), before + 1)
+
+    @override_settings(API_METRICS_ENABLED=True)
+    def test_streaming_metrics_are_recorded_after_consumption(self):
+        labels = {'method': 'GET', 'route': 'api:identity', 'status': '200'}
+        before = REGISTRY.get_sample_value('ihw_api_requests_total', labels) or 0
+        request = RequestFactory().get('/api/v1/identity/')
+        request.resolver_match = resolve('/api/v1/identity/')
+        response = APIResponseMiddleware(lambda _: StreamingHttpResponse(iter((b'data',))))(request)
+        self.assertEqual(REGISTRY.get_sample_value('ihw_api_requests_total', labels) or 0, before)
+        self.assertEqual(b''.join(response.streaming_content), b'data')
+        self.assertEqual(REGISTRY.get_sample_value('ihw_api_requests_total', labels), before + 1)
+
+    @override_settings(API_METRICS_ENABLED=True)
+    def test_closed_unconsumed_stream_is_counted_once(self):
+        labels = {'method': 'GET', 'route': 'api:identity', 'status': '200'}
+        before = REGISTRY.get_sample_value('ihw_api_requests_total', labels) or 0
+        request = RequestFactory().get('/api/v1/identity/')
+        request.resolver_match = resolve('/api/v1/identity/')
+        response = APIResponseMiddleware(lambda _: StreamingHttpResponse(iter((b'data',))))(request)
+        response.close()
+        self.assertEqual(REGISTRY.get_sample_value('ihw_api_requests_total', labels), before + 1)
+
+    @override_settings(API_METRICS_ENABLED=True, API_METRICS_TOKEN='test-token')
+    def test_metrics_endpoint_requires_loopback_and_token(self):
+        path = '/_monitoring/metrics'
+        self.assertEqual(self.client.get(path, HTTP_HOST='localhost').status_code, 403)
+        self.assertEqual(self.client.get(
+            path, HTTP_HOST='localhost', REMOTE_ADDR='192.0.2.1',
+            HTTP_AUTHORIZATION='Bearer test-token',
+        ).status_code, 403)
+        self.assertEqual(self.client.get(
+            path, HTTP_HOST='localhost', HTTP_X_FORWARDED_FOR='192.0.2.1',
+            HTTP_AUTHORIZATION='Bearer test-token',
+        ).status_code, 403)
+        response = self.client.get(path, HTTP_HOST='localhost', HTTP_AUTHORIZATION='Bearer test-token')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'ihw_api_requests')
+
+    @override_settings(API_METRICS_ENABLED=False)
+    def test_metrics_endpoint_is_disabled_by_default(self):
+        self.assertEqual(self.client.get('/_monitoring/metrics', HTTP_HOST='localhost').status_code, 404)
+
+    @override_settings(API_METRICS_ENABLED=True, API_METRICS_TOKEN='test-token')
+    def test_metrics_endpoint_rejects_forwarded_headers(self):
+        for header in ('HTTP_FORWARDED', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_HOST'):
+            with self.subTest(header=header):
+                response = self.client.get(
+                    '/_monitoring/metrics', HTTP_HOST='localhost',
+                    HTTP_AUTHORIZATION='Bearer test-token', **{header: '192.0.2.1'},
+                )
+                self.assertEqual(response.status_code, 403)
+
+    @override_settings(API_METRICS_ENABLED=True, API_METRICS_TOKEN='test-token')
+    def test_metrics_endpoint_rejects_non_ascii_credentials(self):
+        response = self.client.get(
+            '/_monitoring/metrics', HTTP_HOST='localhost',
+            HTTP_AUTHORIZATION='Bearer \u00e9',
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_metrics_scrape_aggregates_multiple_processes(self):
+        worker = """
+import django
+django.setup()
+from django.test import Client
+assert Client().get('/api/v1/identity/', HTTP_HOST='localhost').status_code == 200
+"""
+        scrape = """
+import django
+django.setup()
+from django.test import Client
+response = Client().get('/_monitoring/metrics', HTTP_HOST='localhost',
+                        HTTP_AUTHORIZATION='Bearer test-token')
+assert response.status_code == 200
+print(response.content.decode())
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            metrics_dir = Path(directory) / 'metrics'
+            metrics_dir.mkdir()
+            env_file = Path(directory) / 'ihwapp.env'
+            env_file.write_text(
+                f'PROMETHEUS_MULTIPROC_DIR={metrics_dir}\n'
+                'API_METRICS_ENABLED=true\nAPI_METRICS_TOKEN=test-token\n',
+                encoding='utf-8',
+            )
+            env = dict(os.environ, DJANGO_ENV_FILE=str(env_file))
+            for name in ('PROMETHEUS_MULTIPROC_DIR', 'API_METRICS_ENABLED', 'API_METRICS_TOKEN'):
+                env.pop(name, None)
+            for _ in range(2):
+                subprocess.run([sys.executable, '-c', worker], env=env, check=True, capture_output=True)
+            result = subprocess.run(
+                [sys.executable, '-c', scrape], env=env, check=True,
+                capture_output=True, text=True,
+            )
+        self.assertIn(
+            'ihw_api_requests_total{method="GET",route="api:identity",status="200"} 2.0',
+            result.stdout,
+        )
+
+    @override_settings(API_METRICS_ENABLED=True)
+    def test_async_stream_records_metrics_after_consumption(self):
+        labels = {'method': 'GET', 'route': 'api:identity', 'status': '200'}
+        before = REGISTRY.get_sample_value('ihw_api_requests_total', labels) or 0
+        request = RequestFactory().get('/api/v1/identity/')
+        request.resolver_match = resolve('/api/v1/identity/')
+
+        async def chunks():
+            yield b'data'
+
+        response = APIResponseMiddleware(lambda _: StreamingHttpResponse(chunks()))(request)
+
+        async def consume():
+            return b''.join([chunk async for chunk in response.streaming_content])
+
+        self.assertEqual(asyncio.run(consume()), b'data')
+        self.assertEqual(REGISTRY.get_sample_value('ihw_api_requests_total', labels), before + 1)
+
+    @override_settings(API_METRICS_ENABLED=True)
+    def test_unknown_method_and_unmatched_route_are_bounded(self):
+        labels = {'method': 'OTHER', 'route': 'unmatched', 'status': '500'}
+        before = REGISTRY.get_sample_value('ihw_api_requests_total', labels) or 0
+        request = RequestFactory().generic('PRIVATE-METHOD', '/api/v1/private-value/')
+        APIResponseMiddleware(lambda _: HttpResponse(status=500))(request)
+        self.assertEqual(REGISTRY.get_sample_value('ihw_api_requests_total', labels), before + 1)
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+import asyncio

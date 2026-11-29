@@ -35,6 +35,11 @@ Install these into the remote virtual environment from `requirements.txt`:
 - `asgiref==3.11.1`
 - `mysqlclient==2.2.8`
 - `sqlparse==0.5.5`
+- `prometheus-client==0.26.0` (private, opt-in monitoring)
+
+For the independent local and server7 monitoring stacks, see
+[`monitoring/README.md`](monitoring/README.md). Monitoring is disabled by
+default and requires additional privileged setup.
 
 ### Application data outside the repository
 

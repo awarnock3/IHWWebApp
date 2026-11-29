@@ -4,6 +4,7 @@ import time
 
 from django.conf import settings
 
+from .metrics import record_request
 
 logger = logging.getLogger('api.performance')
 API_PREFIX = '/api/v1/'
@@ -59,20 +60,39 @@ class APIResponseMiddleware:
             threshold = settings.API_SLOW_REQUEST_SECONDS
             if response.streaming:
                 streaming_content = response.streaming_content
+                finished = False
 
-                def measured_stream():
-                    try:
-                        yield from streaming_content
-                    finally:
-                        _log_slow_request(
-                            request,
-                            response.status_code,
-                            time.perf_counter() - started,
-                            threshold,
-                        )
+                def finish_stream():
+                    nonlocal finished
+                    if finished:
+                        return
+                    finished = True
+                    duration = time.perf_counter() - started
+                    _log_slow_request(request, response.status_code, duration, threshold)
+                    if settings.API_METRICS_ENABLED:
+                        record_request(request, response.status_code, duration)
 
-                response.streaming_content = measured_stream()
+                if response.is_async:
+                    async def measured_async_stream():
+                        try:
+                            async for chunk in streaming_content:
+                                yield chunk
+                        finally:
+                            finish_stream()
+
+                    response.streaming_content = measured_async_stream()
+                else:
+                    def measured_stream():
+                        try:
+                            yield from streaming_content
+                        finally:
+                            finish_stream()
+
+                    response.streaming_content = measured_stream()
+                response._resource_closers.append(finish_stream)
             else:
                 _log_slow_request(request, response.status_code, duration, threshold)
+                if settings.API_METRICS_ENABLED:
+                    record_request(request, response.status_code, duration)
 
         return response

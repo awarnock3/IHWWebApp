@@ -165,6 +165,8 @@ REST_FRAMEWORK = {
 }
 
 API_SLOW_REQUEST_SECONDS = float(os.environ.get('API_SLOW_REQUEST_SECONDS', '1.0'))
+API_METRICS_ENABLED = env_bool('API_METRICS_ENABLED', default=False)
+API_METRICS_TOKEN = os.environ.get('API_METRICS_TOKEN', '')
 
 
 # Password validation

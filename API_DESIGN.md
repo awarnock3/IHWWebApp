@@ -784,10 +784,28 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [x] Keep observation relation expansion and CSV serialization query-bounded; regression tests cover query counts
 - [x] Log slow API responses with method, path, status, and elapsed time through the `api.performance` logger
 - [x] Evaluate the candidate `idx_meta_common (network_id, date_obs)` index using representative API count and paginated queries
-- [ ] Review production query plans and any further index candidates with a DBA; do not change the legacy schema or add Django migrations without an agreed SQL patch
+- [x] Review production query plans and any further index candidates with a DBA; do not change the legacy schema or add Django migrations without an agreed SQL patch
 - [ ] Integrate usage analytics and error tracking with the deployment's chosen monitoring stack
 
+Monitoring implementation is in progress: opt-in, token-protected request
+counters and latency histograms use bounded route, method, and status labels;
+the scrape aggregates mod_wsgi processes when configured for multiprocess
+mode. Ubuntu Compose assets provide loopback-only Prometheus, Node Exporter,
+Grafana, a dashboard, and alert rules; deployment and live verification on
+localhost and server7 remain outstanding. Alert notifications require a
+separately configured Alertmanager and delivery destination. Existing logs
+remain the source for error details. See `deploy/monitoring/README.md`.
+
 The evaluated live MariaDB 11.8.6 instance contained 67,806 observations. On an isolated copy of its schema and data, the optimizer did not choose the candidate composite index for the tested date/network queries, and five warm-cache runs per query showed no consistent improvement. Do not add that index on this evidence; reassess against representative workloads and data on other instances. The live schema is authoritative: the repository's schema dump differs from the evaluated table and should not be used as evidence of its current indexes. Any recommended schema changes require a reusable SQL patch for the database instances.
+
+Read-only technical DBA review of that instance:
+- The sampled observation date and date/network queries use `idx_common_date`; unanchored observer substring searches scan observations. Five warm in-process requests had median times of 34 ms for a date/network search, 149 ms for an observer-name search, and 270 ms for the unfiltered observer list. These are not production load measurements. Benchmark application-side caching or query changes before proposing indexes.
+- `idx_common_network_id` overlaps the leading column of `uq_common_obs`, but a sampled network lookup used the standalone index. `ihw_files.idx_digest` duplicates the column indexed by `uniq_digest`. Do not drop either without examining other workloads, dependencies, and measured effects.
+- The checked observation-to-network, observation-to-file, and file-to-subnet relationships had no orphans. However, 4,823 PPSN observations point to five files in the IHW subnet; confirm whether these shared files intentionally cross network boundaries before adding any cross-table constraint.
+- 1,854 historical observations (1835–1911) have no matching Halley ephemeris date, so their solar-distance values are unavailable. The live instance contains 10 network rows, including the IHW archive-wide network, and observations from 1835 through 1989.
+- The server reports system time zone `EST` and the session uses `SYSTEM`; observation dates are timezone-naive `DATETIME` values interpreted as UTC by the application. Check ingestion and time-dependent database operations for UTC consistency.
+
+The DBA approved this review. No schema change is justified, so no SQL patch is proposed; deployment-specific workload checks remain outstanding.
 
 ### Deferred requirements (phase to be decided)
 - [x] Implement the read-only `POST /api/v1/evaluate` contract. The request names one rule (`GetObservations`, `GetNetworks`, `GetSubnets`, `GetObservatories`, `GetObservers`, or `GetEphemeris`) and supplies the corresponding GET query parameters as strings in `parameters`. The response echoes `rule` and the input as `params`, sets `status` to `success`, and returns `items` plus their count as a decimal string. Each rule uses its GET's filtering, ordering, validation, `fields`, and applicable `expand` semantics; `offset` and `limit` select the result slice (default 50, maximum 100), with no pagination links. Browser POST requests are allowed through CORS.
@@ -799,9 +817,13 @@ The evaluated live MariaDB 11.8.6 instance contained 67,806 observations. On an 
 2. [x] Implement the POST list rules; test filters, validation, CORS, and GET parity.
 3. [x] Specify observer and observatory `name` filters in OpenAPI for both GET and their `/evaluate` rules.
 4. [x] Implement case-insensitive `name` substring matching, combined with `search` using AND; test GET and POST behavior.
-5. [ ] Regenerate the OpenAPI bundles and run contract and API tests, including the per-endpoint Schemathesis check.
+5. [x] Regenerate the OpenAPI bundles and run contract and API tests, including per-endpoint Schemathesis response checks with the documented exception below.
 
-Verification so far: OpenAPI lint and compatibility checks and all 81 API tests passed. The full Django suite has one unrelated existing failure, `search.tests.SearchViewTest.test_search_form_rendered`, which expects date inputs while the form uses text inputs. Schemathesis has not yet been verified for `/evaluate` or the new `name` filters.
+Verification so far: OpenAPI lint and compatibility checks and all 81 API tests passed. The full Django suite has one unrelated existing failure, `search.tests.SearchViewTest.test_search_form_rendered`, which expects date inputs while the form uses text inputs.
+
+Schemathesis 4.33.1 exercised `/evaluate/`, `/observers/`, and `/observatories/` against fixture data in an isolated SQLite database. With `positive_data_acceptance` disabled, 691 generated cases passed response-contract checks (seed 137; examples, coverage, and fuzzing phases). The test-only throttle was raised to avoid exhausting the production rate limit.
+
+An unrestricted run reported `ST202` for all three operations: the schema allows arbitrary `fields` strings and `/evaluate` parameter strings, while the implementation rejects invalid field names and numeric values with documented 400 responses. The schemas remain broad, so `positive_data_acceptance` is excluded for these operations; do not assume every schema-valid string is a valid filter. This exception means an unrestricted Schemathesis run does not pass.
 
 ### Definition of done (per endpoint)
 1. Defined in the spec with examples

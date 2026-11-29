@@ -1,0 +1,41 @@
+{
+  "uid": "ihw-overview",
+  "title": "IHW API and host",
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "API requests per second",
+      "datasource": {"type": "prometheus", "uid": "ihw-prometheus"},
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "sum by (route, status) (rate(ihw_api_requests_total[5m]))", "legendFormat": "{{route}} {{status}}"}]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "API latency p95 (seconds)",
+      "datasource": {"type": "prometheus", "uid": "ihw-prometheus"},
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, route) (rate(ihw_api_request_duration_seconds_bucket[5m])))", "legendFormat": "{{route}}"}]
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "CPU utilization",
+      "datasource": {"type": "prometheus", "uid": "ihw-prometheus"},
+      "gridPos": {"x": 0, "y": 8, "w": 8, "h": 8},
+      "targets": [{"refId": "A", "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))", "legendFormat": "CPU %"}]
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Available memory",
+      "datasource": {"type": "prometheus", "uid": "ihw-prometheus"},
+      "gridPos": {"x": 8, "y": 8, "w": 8, "h": 8},
+      "targets": [{"refId": "A", "expr": "node_memory_MemAvailable_bytes", "legendFormat": "Available bytes"}]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Root filesystem free",
+      "datasource": {"type": "prometheus", "uid": "ihw-prometheus"},
+      "gridPos": {"x": 16, "y": 8, "w": 8, "h": 8},
+      "targets": [{"refId": "A", "expr": "100 * node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"}", "legendFormat": "Free %"}]
+    }
+  ]
+}

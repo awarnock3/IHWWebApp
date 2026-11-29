@@ -1,0 +1,24 @@
+groups:
+  - name: ihw
+    rules:
+      - alert: IHWTargetDown
+        expr: up{job=~"ihw-api|node"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Monitoring target {{ $labels.job }} is down"
+      - alert: IHWHighErrorRate
+        expr: sum(rate(ihw_api_requests_total{status=~"5.."}[5m])) / sum(rate(ihw_api_requests_total[5m])) > 0.1 and sum(rate(ihw_api_requests_total[5m])) > 0.01
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "IHW API 5xx responses exceed 10%"
+      - alert: IHWHostDiskLow
+        expr: node_filesystem_avail_bytes{mountpoint="/",fstype!=""} / node_filesystem_size_bytes{mountpoint="/",fstype!=""} < 0.15
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Root filesystem has less than 15% free space"

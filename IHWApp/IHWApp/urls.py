@@ -17,6 +17,7 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 from django.views.generic import RedirectView
+from api.metrics import metrics
 from search.views import (
     AboutView,
     AppDocumentViewerView,
@@ -26,6 +27,7 @@ from search.views import (
 )
 
 urlpatterns = [
+    path('_monitoring/metrics', metrics, name='monitoring-metrics'),
     path('admin/', admin.site.urls),
     path('api/v1/', include('api.urls')),
     path('search/', include('search.urls')),
