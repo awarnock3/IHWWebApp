@@ -656,7 +656,7 @@ API supports CORS for browser-based clients:
 
 ```
 Access-Control-Allow-Origin: *
-Access-Control-Allow-Methods: GET, OPTIONS
+Access-Control-Allow-Methods: GET, POST, OPTIONS
 Access-Control-Allow-Headers: Content-Type, Authorization
 ```
 
@@ -761,7 +761,7 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 - [x] `LimitOffsetPagination` (default 50, max 100), `ordering`
 - [x] Custom exception handler emitting the spec's `Error` schema
 - [x] API GET routes accept URLs with or without a trailing slash (no redirect)
-- [x] CORS (GET/OPTIONS only)
+- [x] CORS for API GET, POST, and OPTIONS requests
 - [x] Contract tests: test implemented operations against their OpenAPI schemas plus hand-written golden/filter-parity tests; test unimplemented future operations only after their mapped phase lands
 
 ### Phase 2: Extended Features
@@ -790,15 +790,18 @@ Integration with the existing Django project (`IHWApp/`: apps `core` with `manag
 The evaluated live MariaDB 11.8.6 instance contained 67,806 observations. On an isolated copy of its schema and data, the optimizer did not choose the candidate composite index for the tested date/network queries, and five warm-cache runs per query showed no consistent improvement. Do not add that index on this evidence; reassess against representative workloads and data on other instances. The live schema is authoritative: the repository's schema dump differs from the evaluated table and should not be used as evidence of its current indexes. Any recommended schema changes require a reusable SQL patch for the database instances.
 
 ### Deferred requirements (phase to be decided)
-- [ ] Add a read-only `POST /api/v1/evaluate` observation search. Accept a JSON object with the existing observation GET parameter names and values, including comma-separated `network`; use the same filters, ordering, `fields`, `expand`, validation, and JSON error envelope. Return the GET JSON envelope with `next` and `previous` always `null`: `offset` selects the starting index and `limit` selects the number of results, defaulting to 50 and capped at 100. Add the contract to OpenAPI before implementation and allow browser POST requests through CORS.
-- [ ] Retain existing resource filters and add case-insensitive substring `name` filters on observers and observatories. Match the observer name and observatory name fields respectively; when both `name` and the existing `search` are supplied, combine them with AND. For example, observer `name=HOBAN` matches `A'HEARN,M/HOBAN,S`. Define the parameters in OpenAPI before implementation and add contract and behavior tests.
+- [x] Implement the read-only `POST /api/v1/evaluate` contract. The request names one rule (`GetObservations`, `GetNetworks`, `GetSubnets`, `GetObservatories`, `GetObservers`, or `GetEphemeris`) and supplies the corresponding GET query parameters as strings in `parameters`. The response echoes `rule` and the input as `params`, sets `status` to `success`, and returns `items` plus their count as a decimal string. Each rule uses its GET's filtering, ordering, validation, `fields`, and applicable `expand` semantics; `offset` and `limit` select the result slice (default 50, maximum 100), with no pagination links. Browser POST requests are allowed through CORS.
+- [x] Retain existing resource filters and add case-insensitive substring `name` filters on observers and observatories. Match the observer name and observatory name fields respectively; when both `name` and the existing `search` are supplied, combine them with AND. For example, observer `name=HOBAN` matches `A'HEARN,M/HOBAN,S`. Define the parameters in OpenAPI before implementation and add contract and behavior tests.
 - [ ] Consider additional search parameters and discipline-specific metadata filters separately; they are outside the initial `/evaluate` parity scope.
 
 #### Implementation steps
-1. Specify `/evaluate` and the observer and observatory `name` filters in OpenAPI; lint and review the contract.
-2. Implement POST observation-search parity with the agreed result slice and null pagination links; test filters, validation, CORS, and GET parity.
-3. Implement the observer and observatory `name` substring filters, combined with `search` using AND; test both.
-4. Regenerate the OpenAPI bundles and run contract and API tests.
+1. [x] Define the six `/evaluate` rules in OpenAPI; lint and bundle the contract.
+2. [x] Implement the POST list rules; test filters, validation, CORS, and GET parity.
+3. [x] Specify observer and observatory `name` filters in OpenAPI for both GET and their `/evaluate` rules.
+4. [x] Implement case-insensitive `name` substring matching, combined with `search` using AND; test GET and POST behavior.
+5. [ ] Regenerate the OpenAPI bundles and run contract and API tests, including the per-endpoint Schemathesis check.
+
+Verification so far: OpenAPI lint and compatibility checks and all 81 API tests passed. The full Django suite has one unrelated existing failure, `search.tests.SearchViewTest.test_search_form_rendered`, which expects date inputs while the form uses text inputs. Schemathesis has not yet been verified for `/evaluate` or the new `name` filters.
 
 ### Definition of done (per endpoint)
 1. Defined in the spec with examples
@@ -811,6 +814,6 @@ The evaluated live MariaDB 11.8.6 instance contained 67,806 observations. On an 
 - All timestamps in UTC
 - Distances in Astronomical Units (AU) unless noted
 - Angles in degrees unless noted
-- The current API is read-only and has no POST/PUT/DELETE operations; the deferred `evaluate` POST will also be read-only.
+- The API is read-only; the `evaluate` POST performs searches without writing to the archive.
 - Archive file downloads require archive to be mounted
 - Database-only mode: All metadata endpoints work without archive files

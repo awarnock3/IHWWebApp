@@ -1,11 +1,50 @@
 import json
 
+import jsonschema_rs
 import yaml
 from django.contrib.staticfiles.finders import find
 from django.test import SimpleTestCase
 
 
 class OpenAPIDocumentationTests(SimpleTestCase):
+    def test_evaluate_contract_accepts_each_list_rule_and_its_parameters(self):
+        spec = json.loads(self.client.get('/api/v1/openapi.json').content)
+        self.assertIn('/evaluate/', spec['paths'])
+        schema = spec['paths']['/evaluate/']['post']['requestBody']['content']['application/json']['schema']
+        validator = jsonschema_rs.validator_for({**schema, 'components': spec['components']})
+        requests = (
+            {'rule': 'GetObservations', 'parameters': {'network': 'ASTR,LSPN', 'limit': '10'}},
+            {'rule': 'GetNetworks', 'parameters': {'limit': '10'}},
+            {'rule': 'GetSubnets', 'parameters': {'network': 'ASTR'}},
+            {'rule': 'GetObservatories', 'parameters': {'name': 'Hoban'}},
+            {'rule': 'GetObservers', 'parameters': {'name': 'Hoban', 'limit': '10'}},
+            {'rule': 'GetEphemeris', 'parameters': {'start_date': '1985-01-01'}},
+        )
+        for request in requests:
+            with self.subTest(request=request):
+                self.assertTrue(validator.is_valid(request))
+        for request in (
+            {'rule': 'GetUnknown', 'parameters': {}},
+            {'rule': 'GetObservers', 'parameters': {'unknown': 'Hoban'}},
+            {'rule': 'GetObservers', 'parameters': {'limit': 10}},
+        ):
+            with self.subTest(request=request):
+                self.assertFalse(validator.is_valid(request))
+
+    def test_evaluate_success_contract_requires_string_count_and_items(self):
+        spec = json.loads(self.client.get('/api/v1/openapi.json').content)
+        self.assertIn('/evaluate/', spec['paths'])
+        schema = spec['paths']['/evaluate/']['post']['responses']['200']['content']['application/json']['schema']
+        validator = jsonschema_rs.validator_for({**schema, 'components': spec['components']})
+        response = {
+            'rule': 'GetObservers', 'status': 'success', 'count': '1',
+            'params': {'search': 'Hoban', 'limit': '10'},
+            'items': [{'name': "A'HEARN,M/HOBAN,S"}],
+        }
+        self.assertTrue(validator.is_valid(response))
+        self.assertFalse(validator.is_valid({**response, 'count': 1}))
+        self.assertFalse(validator.is_valid({**response, 'items': [{'name': 123}]}))
+
     def test_vendored_documentation_assets_are_discoverable(self):
         for asset in (
             'api/vendor/swagger-ui/swagger-ui-bundle.js',

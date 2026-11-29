@@ -56,6 +56,8 @@ paths:
     $ref: paths/identity.yaml
   /help/:
     $ref: paths/help.yaml
+  /evaluate/:
+    $ref: paths/evaluate.yaml
   /observations/:
     $ref: paths/observations.yaml
   /observations/{id}/:

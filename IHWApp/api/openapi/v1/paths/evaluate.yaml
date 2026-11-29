@@ -1,0 +1,50 @@
+post:
+  operationId: evaluate
+  x-implementation-phase: 3
+  tags: [Discovery]
+  summary: Evaluate a read-only list rule
+  description: |
+    Executes one of the supported
+    JSON list searches using the equivalent GET query parameters, supplied
+    as strings. The GET's filtering, ordering, validation, default limit
+    of 50, maximum limit of 100, and offset semantics apply. The response
+    contains the returned result items, not the GET pagination envelope.
+    No database writes are performed.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: ../components/schemas/EvaluateRequest.yaml
+        example:
+          rule: GetObservers
+          parameters:
+            search: Hoban
+            limit: "10"
+  responses:
+    "200":
+      description: The requested result slice and the original parameters.
+      headers:
+        X-RateLimit-Limit:
+          $ref: ../components/headers/RateLimitLimit.yaml
+        X-RateLimit-Remaining:
+          $ref: ../components/headers/RateLimitRemaining.yaml
+        X-RateLimit-Reset:
+          $ref: ../components/headers/RateLimitReset.yaml
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/EvaluateResponse.yaml
+          example:
+            rule: GetObservers
+            status: success
+            count: "1"
+            params:
+              search: Hoban
+              limit: "10"
+            items:
+              - name: A'HEARN,M/HOBAN,S
+    "400":
+      $ref: ../components/responses/BadRequest.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml

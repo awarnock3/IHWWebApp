@@ -1,10 +1,12 @@
+import json
 from datetime import datetime, timezone
-
+import jsonschema_rs
+from django.core.cache import cache
 from django.db import connection
 from django.test import TransactionTestCase
 
 from core.models import ApxIhwObscodes, IdxMetaCommon, IhwFiles, IhwNetwork, IhwSubnet
-from .contract_testing import assert_matches_contract
+from .contract_testing import SPEC_PATH, assert_matches_contract
 
 
 class CatalogAPITests(TransactionTestCase):
@@ -120,6 +122,42 @@ class CatalogAPITests(TransactionTestCase):
         self.assertEqual(alice['date_range'], {'first': '1986-01-01', 'last': '1986-01-03'})
         self.assertEqual(self.client.get('/api/v1/observers/', {'search': 'x' * 65}).status_code, 400)
 
+    def test_name_filters_match_substrings_and_combine_with_search(self):
+        self.client.defaults['REMOTE_ADDR'] = '192.0.2.15'
+        IdxMetaCommon.objects.filter(observer='Alice').update(observer="A'HEARN,M/HOBAN,S")
+        cases = (
+            ('observers', 'GetObservers', {'name': 'hObAn'}, ["A'HEARN,M/HOBAN,S"]),
+            ('observers', 'GetObservers', {'name': 'hoban', 'search': 'hearn'}, ["A'HEARN,M/HOBAN,S"]),
+            ('observers', 'GetObservers', {'name': 'hoban', 'search': 'bob'}, []),
+            ('observatories', 'GetObservatories', {'name': 'vAtOrY'}, ['Observatory One']),
+            ('observatories', 'GetObservatories', {'name': 'one', 'search': 'HAWAII'}, ['Observatory One']),
+            ('observatories', 'GetObservatories', {'name': 'hawaii'}, []),
+            ('observatories', 'GetObservatories', {'name': 'one', 'search': 'other'}, []),
+            ('observatories', 'GetObservatories', {'name': '😀'}, []),
+        )
+        for endpoint, rule, params, names in cases:
+            with self.subTest(endpoint=endpoint, params=params):
+                get = self.client.get(f'/api/v1/{endpoint}/', params)
+                self.assertEqual(get.status_code, 200)
+                results = get.json()['results']
+                field = 'name' if endpoint == 'observers' else 'observatory'
+                self.assertEqual([item[field] for item in results], names)
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': rule, 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 200)
+                self.assertEqual(post.json()['items'], results)
+                self.assertEqual(post.json()['params'], params)
+
+    def test_observer_name_rejects_more_than_64_characters(self):
+        self.client.defaults['REMOTE_ADDR'] = '192.0.2.16'
+        params = {'name': 'x' * 65}
+        self.assertEqual(self.client.get('/api/v1/observers/', params).status_code, 400)
+        response = self.client.post('/api/v1/evaluate/', {
+            'rule': 'GetObservers', 'parameters': params,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+
     def test_catalog_pagination_projection_and_optional_slashes(self):
         for endpoint in ('networks', 'subnets', 'observatories', 'observers'):
             with self.subTest(endpoint=endpoint):
@@ -137,3 +175,59 @@ class CatalogAPITests(TransactionTestCase):
         response = self.client.get('/api/v1/observers/', {'fields': 'name'})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.json()['results'][0]), {'name'})
+
+    def test_evaluate_catalog_rules_match_get_results_and_contract(self):
+        self.client.defaults['REMOTE_ADDR'] = '192.0.2.10'
+        cases = (
+            ('GetNetworks', 'networks', {'limit': '1', 'offset': '1', 'fields': 'name'}),
+            ('GetSubnets', 'subnets', {'network': 'AMAT', 'limit': '1'}),
+            ('GetObservatories', 'observatories', {'search': 'hawaii'}),
+            ('GetObservers', 'observers', {'search': 'ali', 'fields': 'name'}),
+        )
+        spec = json.loads(SPEC_PATH.read_text())
+        schema = spec['paths']['/evaluate/']['post']['responses']['200']['content']['application/json']['schema']
+        validator = jsonschema_rs.validator_for({**schema, 'components': spec['components']})
+        for rule, endpoint, params in cases:
+            with self.subTest(rule=rule):
+                expected = self.client.get(f'/api/v1/{endpoint}/', params).json()['results']
+                response = self.client.post('/api/v1/evaluate/', {
+                    'rule': rule, 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {
+                    'rule': rule, 'status': 'success', 'count': str(len(expected)),
+                    'params': params, 'items': expected,
+                })
+                self.assertTrue(validator.is_valid(response.json()))
+
+    def test_evaluate_rejects_invalid_bodies_and_get_parameters(self):
+        self.client.defaults['REMOTE_ADDR'] = '192.0.2.11'
+        bodies = (
+            [], {}, {'rule': 'Unknown', 'parameters': {}},
+            {'rule': 'GetObservers', 'parameters': []},
+            {'rule': 'GetObservers', 'parameters': {'search': 7}},
+            {'rule': 'GetObservers', 'parameters': {'unknown': 'Alice'}},
+            {'rule': 'GetObservers', 'parameters': {}, 'extra': 'value'},
+            {'rule': 'GetObservers', 'parameters': {'limit': '101'}},
+            {'rule': 'GetObservers', 'parameters': {'offset': '-1'}},
+            {'rule': 'GetObservers', 'parameters': {'fields': 'unknown'}},
+        )
+        for body in bodies:
+            with self.subTest(body=body):
+                response = self.client.post('/api/v1/evaluate/', body, content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()['error']['code'], 'invalid_parameter')
+
+    def test_evaluate_accepts_cors_and_counts_once_against_throttle(self):
+        self.client.defaults['REMOTE_ADDR'] = '192.0.2.12'
+        cache.clear()
+        self.addCleanup(cache.clear)
+        preflight = self.client.options('/api/v1/evaluate/', HTTP_ORIGIN='https://example.org',
+                                        HTTP_ACCESS_CONTROL_REQUEST_METHOD='POST')
+        self.assertIn('POST', preflight['Access-Control-Allow-Methods'])
+        response = self.client.post('/api/v1/evaluate', {
+            'rule': 'GetObservers', 'parameters': {},
+        }, content_type='application/json', HTTP_ORIGIN='https://example.org')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Access-Control-Allow-Origin'], '*')
+        self.assertEqual(response['X-RateLimit-Remaining'], '99')

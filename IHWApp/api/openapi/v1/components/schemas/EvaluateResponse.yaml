@@ -1,0 +1,52 @@
+type: object
+required: [rule, status, count, params, items]
+properties:
+  rule:
+    type: string
+    enum: [GetObservations, GetNetworks, GetSubnets, GetObservatories, GetObservers, GetEphemeris]
+  status:
+    type: string
+    const: success
+  count:
+    type: string
+    pattern: '^(0|[1-9][0-9]*)$'
+    description: Decimal representation of the number of items returned, not the total number of matches.
+  params:
+    type: object
+    description: The unchanged parameters object from the request.
+    additionalProperties:
+      type: string
+  items:
+    type: array
+    items: {}
+oneOf:
+  - required: [rule]
+    properties:
+      rule: {const: GetObservations}
+      items:
+        items: {$ref: ObservationSummary.yaml}
+  - required: [rule]
+    properties:
+      rule: {const: GetNetworks}
+      items:
+        items: {$ref: Network.yaml}
+  - required: [rule]
+    properties:
+      rule: {const: GetSubnets}
+      items:
+        items: {$ref: Subnet.yaml}
+  - required: [rule]
+    properties:
+      rule: {const: GetObservatories}
+      items:
+        items: {$ref: Observatory.yaml}
+  - required: [rule]
+    properties:
+      rule: {const: GetObservers}
+      items:
+        items: {$ref: Observer.yaml}
+  - required: [rule]
+    properties:
+      rule: {const: GetEphemeris}
+      items:
+        items: {$ref: Ephemeris.yaml}

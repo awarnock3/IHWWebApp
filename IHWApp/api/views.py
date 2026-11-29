@@ -1,6 +1,7 @@
 import csv
 import json
 import re
+from copy import copy
 from datetime import date, datetime, timezone
 from io import StringIO
 from pathlib import Path
@@ -8,7 +9,7 @@ from pathlib import Path
 from django.conf import settings
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
-from django.http import HttpResponse, StreamingHttpResponse
+from django.http import HttpResponse, QueryDict, StreamingHttpResponse
 from django.db.models import Count, Max, Min, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
@@ -18,8 +19,10 @@ from rest_framework import serializers
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.exceptions import NotFound
 from rest_framework.pagination import LimitOffsetPagination
+from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
 from rest_framework.renderers import BaseRenderer, BrowsableAPIRenderer, JSONRenderer
+from rest_framework.request import clone_request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -182,13 +185,14 @@ class HelpView(APIView):
             },
             'operations': [
                 {
-                    'method': 'GET',
+                    'method': method.upper(),
                     'path': path,
-                    'operation_id': item['get']['operationId'],
-                    'summary': item['get']['summary'],
+                    'operation_id': item[method]['operationId'],
+                    'summary': item[method]['summary'],
                 }
                 for path, item in spec['paths'].items()
-                if 'get' in item
+                for method in ('get', 'post')
+                if method in item
             ],
         })
 
@@ -210,10 +214,12 @@ class SubnetParameters(CatalogParameters):
 
 
 class ObservatoryParameters(CatalogParameters):
+    name = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
     search = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
 
 
 class ObserverParameters(CatalogParameters):
+    name = serializers.CharField(required=False, allow_blank=True, max_length=64, trim_whitespace=False)
     search = serializers.CharField(required=False, allow_blank=True, max_length=64, trim_whitespace=False)
 
 
@@ -316,6 +322,11 @@ class ObservatoryListView(CatalogListView):
 
     def get_queryset(self):
         queryset = ApxIhwObscodes.objects.order_by('system', 'id')
+        name = self.parameters.get('name')
+        if name:
+            if not utf8mb3_compatible(name):
+                return queryset.none()
+            queryset = queryset.filter(observatory__icontains=name)
         search = self.parameters.get('search')
         if search:
             if not utf8mb3_compatible(search):
@@ -339,6 +350,9 @@ class ObserverListView(CatalogListView):
 
     def get_queryset(self):
         queryset = IdxMetaCommon.objects.filter(idxfileid__isnull=False)
+        name = self.parameters.get('name')
+        if name:
+            queryset = queryset.filter(observer__icontains=name)
         search = self.parameters.get('search')
         if search:
             queryset = queryset.filter(observer__icontains=search)
@@ -611,6 +625,63 @@ class ObservationListView(ObservationSelectionMixin, ListAPIView):
             max_solar_distance=values.get('max_solar_distance'),
             file_type=values.get('file_type'),
         ).order_by(values['ordering'])
+
+
+class EvaluateView(APIView):
+    permission_classes = (AllowAny,)
+    parser_classes = (JSONParser,)
+    renderer_classes = (JSONRenderer,)
+
+    def post(self, request):
+        rules = {
+            'GetObservations': (ObservationListView, ObservationFilterSerializer),
+            'GetNetworks': (NetworkListView, CatalogParameters),
+            'GetSubnets': (SubnetListView, SubnetParameters),
+            'GetObservatories': (ObservatoryListView, ObservatoryParameters),
+            'GetObservers': (ObserverListView, ObserverParameters),
+            'GetEphemeris': (EphemerisListView, EphemerisParameters),
+        }
+        data = request.data
+        if not isinstance(data, dict) or set(data) != {'rule', 'parameters'}:
+            raise serializers.ValidationError('Expected rule and parameters.')
+        rule = data['rule']
+        if not isinstance(rule, str) or rule not in rules:
+            raise serializers.ValidationError({'rule': 'Unknown rule.'})
+        parameters = data['parameters']
+        view_class, parameter_class = rules[rule]
+        if not isinstance(parameters, dict):
+            raise serializers.ValidationError({'parameters': 'Expected an object.'})
+        allowed_parameters = set(parameter_class().fields)
+        if rule == 'GetObservations':
+            allowed_parameters.update(('fields', 'expand'))
+        if set(parameters) - allowed_parameters:
+            raise serializers.ValidationError({'parameters': 'Unknown parameter.'})
+        if any(not isinstance(value, str) for value in parameters.values()):
+            raise serializers.ValidationError({'parameters': 'Parameter values must be strings.'})
+
+        query = QueryDict('', mutable=True)
+        query.update(parameters)
+        list_request = clone_request(request, 'GET')
+        list_request._request = copy(request._request)
+        list_request._request.method = 'GET'
+        list_request._request.GET = query
+        list_request._request.META = request._request.META.copy()
+        list_request._request.META['QUERY_STRING'] = query.urlencode()
+        list_request.accepted_renderer = JSONRenderer()
+        list_request.accepted_media_type = 'application/json'
+        view = view_class()
+        view.request = list_request
+        view.args = ()
+        view.kwargs = {}
+        view.format_kwarg = None
+        results = view.list(list_request).data['results']
+        return Response({
+            'rule': rule,
+            'status': 'success',
+            'count': str(len(results)),
+            'params': parameters,
+            'items': results,
+        })
 
 
 class ObservationDetailView(ObservationSelectionMixin, RetrieveAPIView):

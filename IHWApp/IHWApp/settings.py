@@ -96,7 +96,7 @@ MIDDLEWARE = [
 
 CORS_URLS_REGEX = r'^/api/v1/.*$'
 CORS_ALLOW_ALL_ORIGINS = True
-CORS_ALLOW_METHODS = ['GET', 'OPTIONS']
+CORS_ALLOW_METHODS = ['GET', 'POST', 'OPTIONS']
 CORS_ALLOW_HEADERS = ['content-type', 'authorization']
 CORS_EXPOSE_HEADERS = [
     'ETag',

@@ -64,6 +64,18 @@ class EphemerisAPITests(TransactionTestCase):
         self.assertEqual(response.json()['results'], [{'date': '1986-01-02', 'r': 1.1}])
         self.assertIsNotNone(response.json()['next'])
 
+    def test_evaluate_ephemeris_matches_get_slice(self):
+        self.client.defaults['REMOTE_ADDR'] = '192.0.2.13'
+        params = {'limit': '1', 'offset': '1', 'fields': 'date,r'}
+        expected = self.client.get('/api/v1/ephemeris/', params).json()['results']
+        response = self.client.post('/api/v1/evaluate/', {
+            'rule': 'GetEphemeris', 'parameters': params,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['items'], expected)
+        self.assertEqual(response.json()['count'], '1')
+        self.assertEqual(response.json()['params'], params)
+
     def test_list_rejects_invalid_filters(self):
         for query in (
             'start_date=not-a-date', 'end_date=1986-02-30',

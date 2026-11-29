@@ -122,6 +122,77 @@
         }
       }
     },
+    "/evaluate/": {
+      "post": {
+        "operationId": "evaluate",
+        "x-implementation-phase": 3,
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Evaluate a read-only list rule",
+        "description": "Executes one of the supported\nJSON list searches using the equivalent GET query parameters, supplied\nas strings. The GET's filtering, ordering, validation, default limit\nof 50, maximum limit of 100, and offset semantics apply. The response\ncontains the returned result items, not the GET pagination envelope.\nNo database writes are performed.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateRequest"
+              },
+              "example": {
+                "rule": "GetObservers",
+                "parameters": {
+                  "search": "Hoban",
+                  "limit": "10"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The requested result slice and the original parameters.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluateResponse"
+                },
+                "example": {
+                  "rule": "GetObservers",
+                  "status": "success",
+                  "count": "1",
+                  "params": {
+                    "search": "Hoban",
+                    "limit": "10"
+                  },
+                  "items": [
+                    {
+                      "name": "A'HEARN,M/HOBAN,S"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
     "/observations/": {
       "get": {
         "operationId": "listObservations",
@@ -710,6 +781,14 @@
             "$ref": "#/components/parameters/fields"
           },
           {
+            "name": "name",
+            "in": "query",
+            "description": "Case-insensitive substring match on observatory name; combined with search using AND.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "search",
             "in": "query",
             "description": "Case-insensitive partial match on system code, observatory, location, or instrument.",
@@ -817,6 +896,15 @@
           },
           {
             "$ref": "#/components/parameters/fields"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Case-insensitive substring match on observer name; combined with search using AND.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
           },
           {
             "name": "search",
@@ -1444,6 +1532,235 @@
           }
         }
       },
+      "EvaluateRequest": {
+        "type": "object",
+        "required": [
+          "rule",
+          "parameters"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "GetObservations",
+              "GetNetworks",
+              "GetSubnets",
+              "GetObservatories",
+              "GetObservers",
+              "GetEphemeris"
+            ]
+          },
+          "parameters": {
+            "type": "object",
+            "description": "GET query parameter values encoded as strings.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetObservations"
+              },
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "type": "string"
+                  },
+                  "offset": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "type": "string"
+                  },
+                  "expand": {
+                    "type": "string"
+                  },
+                  "ordering": {
+                    "type": "string"
+                  },
+                  "start_date": {
+                    "type": "string"
+                  },
+                  "end_date": {
+                    "type": "string"
+                  },
+                  "network": {
+                    "type": "string"
+                  },
+                  "subnet": {
+                    "type": "string"
+                  },
+                  "observer": {
+                    "type": "string"
+                  },
+                  "min_solar_distance": {
+                    "type": "string"
+                  },
+                  "max_solar_distance": {
+                    "type": "string"
+                  },
+                  "file_type": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetNetworks"
+              },
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "type": "string"
+                  },
+                  "offset": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetSubnets"
+              },
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "type": "string"
+                  },
+                  "offset": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "type": "string"
+                  },
+                  "network": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetObservatories"
+              },
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "type": "string"
+                  },
+                  "offset": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "search": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetObservers"
+              },
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "type": "string"
+                  },
+                  "offset": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "search": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetEphemeris"
+              },
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "type": "string"
+                  },
+                  "offset": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "type": "string"
+                  },
+                  "start_date": {
+                    "type": "string"
+                  },
+                  "end_date": {
+                    "type": "string"
+                  },
+                  "comet": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        ]
+      },
       "NetworkRef": {
         "type": "object",
         "required": [
@@ -1760,6 +2077,316 @@
           }
         }
       },
+      "Network": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "`ihw_network.id`"
+          },
+          "code": {
+            "type": "string",
+            "description": "`ihw_network.discipline`"
+          },
+          "name": {
+            "type": "string"
+          },
+          "subnet_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "observation_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Count of observations with associated archive files."
+          }
+        }
+      },
+      "Subnet": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "`ihw_subnet.id`"
+          },
+          "code": {
+            "type": "string",
+            "description": "`ihw_subnet.subnet`"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ihw_subnet.subnet_name`"
+          },
+          "network": {
+            "$ref": "#/components/schemas/NetworkRef"
+          },
+          "observation_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Count of observations with associated archive files."
+          },
+          "has_metadata_table": {
+            "type": "boolean"
+          },
+          "metadata_table": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Matching discipline metadata table, if one is mapped."
+          }
+        }
+      },
+      "Observatory": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "`apx_ihw_obscodes.id`"
+          },
+          "system": {
+            "type": "string",
+            "description": "IHW system/observatory code."
+          },
+          "observatory": {
+            "type": "string"
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instrument": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "`lon`, degrees."
+          },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "`lat`, degrees."
+          },
+          "subdiscipline": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "`ihw_subnet.id`."
+          },
+          "telescope": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "aperture": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "Observer": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "observation_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Count of observations with associated archive files."
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetworkRef"
+            }
+          },
+          "date_range": {
+            "type": "object",
+            "required": [
+              "first",
+              "last"
+            ],
+            "properties": {
+              "first": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "last": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              }
+            }
+          }
+        }
+      },
+      "EvaluateResponse": {
+        "type": "object",
+        "required": [
+          "rule",
+          "status",
+          "count",
+          "params",
+          "items"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "GetObservations",
+              "GetNetworks",
+              "GetSubnets",
+              "GetObservatories",
+              "GetObservers",
+              "GetEphemeris"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "const": "success"
+          },
+          "count": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "description": "Decimal representation of the number of items returned, not the total number of matches."
+          },
+          "params": {
+            "type": "object",
+            "description": "The unchanged parameters object from the request.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetObservations"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/ObservationSummary"
+                }
+              }
+            }
+          },
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetNetworks"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/Network"
+                }
+              }
+            }
+          },
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetSubnets"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/Subnet"
+                }
+              }
+            }
+          },
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetObservatories"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/Observatory"
+                }
+              }
+            }
+          },
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetObservers"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/Observer"
+                }
+              }
+            }
+          },
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetEphemeris"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/Ephemeris"
+                }
+              }
+            }
+          }
+        ]
+      },
       "ObservationPage": {
         "type": "object",
         "required": [
@@ -1891,34 +2518,6 @@
           }
         }
       },
-      "Network": {
-        "type": "object",
-        "required": [
-          "id"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "description": "`ihw_network.id`"
-          },
-          "code": {
-            "type": "string",
-            "description": "`ihw_network.discipline`"
-          },
-          "name": {
-            "type": "string"
-          },
-          "subnet_count": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "observation_count": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Count of observations with associated archive files."
-          }
-        }
-      },
       "NetworkPage": {
         "type": "object",
         "required": [
@@ -1950,47 +2549,6 @@
             "items": {
               "$ref": "#/components/schemas/Network"
             }
-          }
-        }
-      },
-      "Subnet": {
-        "type": "object",
-        "required": [
-          "id"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "description": "`ihw_subnet.id`"
-          },
-          "code": {
-            "type": "string",
-            "description": "`ihw_subnet.subnet`"
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "`ihw_subnet.subnet_name`"
-          },
-          "network": {
-            "$ref": "#/components/schemas/NetworkRef"
-          },
-          "observation_count": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Count of observations with associated archive files."
-          },
-          "has_metadata_table": {
-            "type": "boolean"
-          },
-          "metadata_table": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Matching discipline metadata table, if one is mapped."
           }
         }
       },
@@ -2028,70 +2586,6 @@
           }
         }
       },
-      "Observatory": {
-        "type": "object",
-        "required": [
-          "id"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "description": "`apx_ihw_obscodes.id`"
-          },
-          "system": {
-            "type": "string",
-            "description": "IHW system/observatory code."
-          },
-          "observatory": {
-            "type": "string"
-          },
-          "location": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "instrument": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "longitude": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "description": "`lon`, degrees."
-          },
-          "latitude": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "description": "`lat`, degrees."
-          },
-          "subdiscipline": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "`ihw_subnet.id`."
-          },
-          "telescope": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "aperture": {
-            "type": [
-              "number",
-              "null"
-            ]
-          }
-        }
-      },
       "ObservatoryPage": {
         "type": "object",
         "required": [
@@ -2122,48 +2616,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Observatory"
-            }
-          }
-        }
-      },
-      "Observer": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "observation_count": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Count of observations with associated archive files."
-          },
-          "networks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NetworkRef"
-            }
-          },
-          "date_range": {
-            "type": "object",
-            "required": [
-              "first",
-              "last"
-            ],
-            "properties": {
-              "first": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "date"
-              },
-              "last": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "date"
-              }
             }
           }
         }

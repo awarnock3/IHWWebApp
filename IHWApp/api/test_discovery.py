@@ -19,7 +19,10 @@ class DiscoveryEndpointTests(SimpleTestCase):
 
         spec = json.loads(SPEC_PATH.read_text())
         expected = {
-            ('GET', path) for path, item in spec['paths'].items() if 'get' in item
+            (method.upper(), path)
+            for path, item in spec['paths'].items()
+            for method in ('get', 'post')
+            if method in item
         }
         listed = {(op['method'], op['path']) for op in response.json()['operations']}
         self.assertEqual(listed, expected)

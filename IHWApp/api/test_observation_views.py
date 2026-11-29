@@ -131,6 +131,23 @@ class ObservationAPITests(TransactionTestCase):
         self.assertEqual(result['file_type'], 'FITS')
         self.assertIsNone(result['solar_distance'])
 
+    def test_evaluate_observations_matches_get_filters_and_expansion(self):
+        self.client.defaults['REMOTE_ADDR'] = '192.0.2.14'
+        params = {
+            'observer': 'Test', 'start_date': '1985-12-01',
+            'network': 'AMAT', 'expand': 'ephemeris', 'limit': '1',
+        }
+        expected = self.client.get('/api/v1/observations/', params).json()['results']
+        response = self.client.post('/api/v1/evaluate/', {
+            'rule': 'GetObservations', 'parameters': params,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            'rule': 'GetObservations', 'status': 'success', 'count': '1',
+            'params': params, 'items': expected,
+        })
+        self.assertEqual(expected[0]['id'], self.observation.pk)
+
     def test_csv_export_streams_filtered_observations_without_pagination(self):
         second = IdxMetaCommon.objects.create(
             network=self.network,
@@ -427,7 +444,7 @@ class ObservationAPITests(TransactionTestCase):
         self.assertEqual(expanded['path'], 'records/first/observation.fit')
         self.assertTrue(expanded['has_pds_label'])
 
-    def test_cors_allows_get_and_options_on_api_only(self):
+    def test_cors_allows_get_post_and_options_on_api_only(self):
         response = self.client.get(
             '/api/v1/observations/', HTTP_ORIGIN='https://example.org'
         )
@@ -447,7 +464,7 @@ class ObservationAPITests(TransactionTestCase):
             HTTP_ORIGIN='https://example.org',
             HTTP_ACCESS_CONTROL_REQUEST_METHOD='GET',
         )
-        self.assertEqual(preflight['Access-Control-Allow-Methods'], 'GET, OPTIONS')
+        self.assertEqual(preflight['Access-Control-Allow-Methods'], 'GET, POST, OPTIONS')
 
         html = self.client.get('/search/', HTTP_ORIGIN='https://example.org')
         self.assertNotIn('Access-Control-Allow-Origin', html)

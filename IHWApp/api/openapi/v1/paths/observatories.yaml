@@ -7,6 +7,10 @@ get:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
     - $ref: ../components/parameters/fields.yaml
+    - name: name
+      in: query
+      description: Case-insensitive substring match on observatory name; combined with search using AND.
+      schema: {type: string}
     - name: search
       in: query
       description: Case-insensitive partial match on system code, observatory, location, or instrument.
