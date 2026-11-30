@@ -124,9 +124,17 @@ class SearchViewTest(TransactionTestCase):
     def test_search_form_rendered(self):
         """Test that search form is rendered on page"""
         response = self.client.get(reverse('search:search'))
-        self.assertContains(response, 'id_start_date')
-        self.assertContains(response, 'id_end_date')
-        self.assertContains(response, 'type="date"')
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        for field in ('start_date', 'end_date'):
+            with self.subTest(field=field):
+                self.assertRegex(
+                    html,
+                    rf'<input\b(?=[^>]*\bname="{field}")'
+                    rf'(?=[^>]*\bid="id_{field}")'
+                    r'(?=[^>]*\btype="text")'
+                    r'(?=[^>]*\bplaceholder="YYYY-MM-DD")[^>]*>',
+                )
     
     def test_search_redirect_to_results(self):
         """Test that valid search redirects to results"""

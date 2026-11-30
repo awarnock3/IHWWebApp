@@ -1,3 +1,9 @@
+import os
+from pathlib import Path
+import subprocess
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+
 from django.http import HttpResponse, StreamingHttpResponse
 from django.core.cache import cache
 from django.test import RequestFactory, SimpleTestCase, override_settings
@@ -6,6 +12,55 @@ from prometheus_client import REGISTRY
 
 from .middleware import APIResponseMiddleware
 from .contract_testing import assert_matches_contract
+
+
+class RegressionScriptTests(SimpleTestCase):
+    def test_script_accepts_missing_examples_but_fails_on_server_errors(self):
+        class Handler(BaseHTTPRequestHandler):
+            fail_identity = False
+
+            def do_GET(self):
+                if self.fail_identity and self.path.endswith('/identity/'):
+                    status = 500
+                elif '/observations/349243/' in self.path or '/observatories/1714/' in self.path:
+                    status = 404
+                else:
+                    status = 200
+                self.send_response(status)
+                self.end_headers()
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, format, *args):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        env = os.environ.copy()
+        env['API_BASE_URL'] = f'http://127.0.0.1:{server.server_port}/api/v1'
+        env['OBSERVATION_ID'] = '349243'
+        env['OBSERVATORY_ID'] = '1714'
+        script = Path(__file__).resolve().parents[2] / 'api_regression.sh'
+
+        passed = subprocess.run(
+            ['bash', str(script)], env=env, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
+        self.assertIn('404', passed.stdout)
+
+        Handler.fail_identity = True
+        failed = subprocess.run(
+            ['bash', str(script)], env=env, capture_output=True, text=True, timeout=30,
+        )
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn('500', failed.stdout + failed.stderr)
 
 
 class APIHardeningTests(SimpleTestCase):
