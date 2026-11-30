@@ -39,6 +39,8 @@ security: []
 tags:
   - name: Observations
     description: Cross-discipline observations (`idx_meta_common`) and their related data.
+  - name: Files
+    description: Non-document archive file catalog and downloads.
   - name: Networks
     description: IHW networks and subnets.
   - name: Observatories
@@ -58,6 +60,12 @@ paths:
     $ref: paths/help.yaml
   /evaluate/:
     $ref: paths/evaluate.yaml
+  /files/:
+    $ref: paths/files.yaml
+  /files/{id}/:
+    $ref: paths/file-detail.yaml
+  /files/{id}/download/:
+    $ref: paths/file-download.yaml
   /observations/:
     $ref: paths/observations.yaml
   /observations/{id}/:

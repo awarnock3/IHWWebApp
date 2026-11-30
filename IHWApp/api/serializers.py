@@ -1,5 +1,7 @@
 from django.conf import settings
+from django.urls import reverse
 from pathlib import Path
+import math
 import re
 from rest_framework import serializers
 
@@ -8,6 +10,7 @@ from core.archive_utils import (
     find_pds_label_file,
     is_archive_available,
 )
+from core.archive_files import open_catalog_file
 from core.models import (
     ApxIhwObscodes,
     IdxMetaCommon,
@@ -35,6 +38,23 @@ class ObservationFilterSerializer(serializers.Serializer):
     min_solar_distance = serializers.FloatField(required=False, min_value=0)
     max_solar_distance = serializers.FloatField(required=False, min_value=0)
     file_type = serializers.CharField(required=False, max_length=16)
+    syscode = serializers.CharField(required=False, max_length=8)
+    object = serializers.CharField(required=False, max_length=24)
+    net_num = serializers.IntegerField(required=False)
+    file_id = serializers.IntegerField(required=False, min_value=1)
+    filename = serializers.CharField(required=False, max_length=64)
+    min_ra = serializers.FloatField(required=False, min_value=0, max_value=360)
+    max_ra = serializers.FloatField(required=False, min_value=0, max_value=360)
+    min_decl = serializers.FloatField(required=False, min_value=-90, max_value=90)
+    max_decl = serializers.FloatField(required=False, min_value=-90, max_value=90)
+    astrom_min_ra = serializers.FloatField(required=False, min_value=0, max_value=360)
+    astrom_max_ra = serializers.FloatField(required=False, min_value=0, max_value=360)
+    astrom_min_decl = serializers.FloatField(required=False, min_value=-90, max_value=90)
+    astrom_max_decl = serializers.FloatField(required=False, min_value=-90, max_value=90)
+    astrom_min_magnitude = serializers.FloatField(required=False)
+    astrom_max_magnitude = serializers.FloatField(required=False)
+    astrom_acceptance = serializers.ChoiceField(required=False, choices=('A', 'D'))
+    astrom_image_quality = serializers.CharField(required=False, max_length=1)
 
     def to_internal_value(self, data):
         for field in ('start_date', 'end_date'):
@@ -55,6 +75,22 @@ class ObservationFilterSerializer(serializers.Serializer):
         return [part.upper() for part in parts]
 
     def validate(self, attrs):
+        for field in (
+            'min_ra', 'max_ra', 'min_decl', 'max_decl',
+            'astrom_min_ra', 'astrom_max_ra', 'astrom_min_decl', 'astrom_max_decl',
+            'astrom_min_magnitude', 'astrom_max_magnitude',
+        ):
+            if field in attrs and not math.isfinite(attrs[field]):
+                raise serializers.ValidationError({field: 'Must be a finite number.'})
+        for field in ('min_ra', 'max_ra', 'astrom_min_ra', 'astrom_max_ra'):
+            if attrs.get(field) == 360:
+                raise serializers.ValidationError({field: 'Must be less than 360 degrees.'})
+        for minimum, maximum in (
+            ('min_decl', 'max_decl'), ('astrom_min_decl', 'astrom_max_decl'),
+            ('astrom_min_magnitude', 'astrom_max_magnitude'),
+        ):
+            if minimum in attrs and maximum in attrs and attrs[minimum] > attrs[maximum]:
+                raise serializers.ValidationError({maximum: f'Must be at least {minimum}.'})
         start_date = attrs.get('start_date')
         end_date = attrs.get('end_date')
         if start_date is not None and end_date is not None and start_date > end_date:
@@ -283,3 +319,32 @@ class ArchiveFileSerializer(serializers.ModelSerializer):
 
     def get_has_pds_label(self, archive_file):
         return self._find_archive_file(archive_file, find_pds_label_file)
+
+
+class FileCatalogSerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(source='fileid')
+    filesize_bytes = serializers.IntegerField(source='filesize')
+    subnet = serializers.CharField(source='subnet.subnet')
+    availability = serializers.SerializerMethodField()
+    download = serializers.SerializerMethodField()
+
+    class Meta:
+        model = IhwFiles
+        fields = ('id', 'filename', 'type', 'arch_ver', 'filesize_bytes', 'digest',
+                  'subnet', 'availability', 'download')
+
+    def _availability(self, archive_file):
+        if not hasattr(archive_file, '_catalog_availability'):
+            status, opened = open_catalog_file(archive_file)
+            if opened is not None:
+                opened.close()
+            archive_file._catalog_availability = status
+        return archive_file._catalog_availability
+
+    def get_availability(self, archive_file):
+        return self._availability(archive_file)
+
+    def get_download(self, archive_file):
+        if self._availability(archive_file) == 'available':
+            return reverse('api:file-download', kwargs={'pk': archive_file.pk})
+        return None

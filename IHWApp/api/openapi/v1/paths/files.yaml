@@ -1,0 +1,43 @@
+get:
+  operationId: listFiles
+  tags: [Files]
+  summary: Search non-document archive files
+  description: |
+    Returns cataloged files even when their contents are unavailable.
+    Files cataloged as DOCUMENT are excluded. Availability is checked
+    per result after pagination; it is not a search filter.
+  parameters:
+    - $ref: ../components/parameters/limit.yaml
+    - $ref: ../components/parameters/offset.yaml
+    - $ref: ../components/parameters/fields.yaml
+    - name: file_id
+      in: query
+      description: Exact archive file ID.
+      schema: {type: integer, minimum: 1}
+    - name: filename
+      in: query
+      description: Case-insensitive filename substring.
+      schema: {type: string, maxLength: 64}
+    - name: file_type
+      in: query
+      description: Case-insensitive exact catalog file type.
+      schema: {type: string, maxLength: 16}
+    - name: network
+      in: query
+      description: Comma-separated file subnet network discipline codes.
+      schema: {type: string, maxLength: 80}
+    - name: subnet
+      in: query
+      description: Exact file subnet code.
+      schema: {type: string, maxLength: 16}
+  responses:
+    "200":
+      description: A page of file catalog entries.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/FileCatalogPage.yaml
+    "400":
+      $ref: ../components/responses/BadRequest.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml

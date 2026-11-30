@@ -1,0 +1,21 @@
+type: object
+required: [id]
+properties:
+  id: {type: integer}
+  filename: {type: string}
+  type: {type: string}
+  arch_ver: {type: string}
+  filesize_bytes: {type: integer, format: int64}
+  digest: {type: string, description: Cataloged MD5 digest; not verified on download.}
+  subnet:
+    type: string
+  availability:
+    type: string
+    enum: [available, missing, unknown]
+    description: |
+      Availability at request time. `unknown` means the archive root is
+      unavailable, no path is cataloged, or a path cannot be safely checked.
+      An accessible archive directory is treated as mounted.
+  download:
+    type: [string, "null"]
+    description: Relative API download URL when available; availability can change.

@@ -21,7 +21,7 @@ Set the base URL or example identifiers for another deployment:
 
 ```bash
 API_BASE_URL=http://localhost:8000/api/v1 \
-OBSERVATION_ID=349243 OBSERVATORY_ID=1714 EPHEMERIS_DATE=1981-11-26 \
+OBSERVATION_ID=349243 OBSERVATORY_ID=1714 FILE_ID=138930 EPHEMERIS_DATE=1981-11-26 \
   ./api_regression.sh
 ```
 
@@ -84,11 +84,37 @@ curl "$API/observations/349243/pds-label/"
 
 Observation filters include `start_date`, `end_date`, `network`, `subnet`,
 `observer`, `min_solar_distance`, `max_solar_distance`, and `file_type`.
+Additional filters include `syscode`, `object`, `net_num`, `file_id`, and
+`filename`. Daily Halley ephemeris position can be filtered with `min_ra`,
+`max_ra`, `min_decl`, and `max_decl`. Corrected astrometry measurements use
+the corresponding `astrom_` prefixed bounds, `astrom_min_magnitude`,
+`astrom_max_magnitude`, `astrom_acceptance` (`A` or `D`), and
+`astrom_image_quality`. RA is in degrees `[0, 360)` and wraps through zero
+when the minimum is greater than the maximum; declination is in `[-90, 90]`.
+All ephemeris bounds must match one daily row, and all astrometry filters
+must match one astrometry row. Expanded ephemeris uses the first row matching
+the position bounds; the separate `solar_distance` uses the first daily row.
 Dates use `YYYY-MM-DD`; solar distances are in astronomical units. `ordering`
 accepts `date_obs`, `-date_obs`, `observer`, or `-observer`. Observation
 responses support `expand=metadata,ephemeris,file` for related information.
 Metadata, ephemeris, and archive sidecars may not exist for every record; the
 sidecars additionally require access to the archive.
+
+### Independent archive files
+
+```bash
+curl "$API/files/?filename=halley&file_type=DATA&network=ASTR&limit=5"
+curl "$API/files/138930/"
+curl -OJ "$API/files/138930/download/"
+```
+
+Replace `138930` with an ID from the file search. The catalog excludes records
+whose type is `DOCUMENT`, regardless of extension. `availability` is
+`available`, `missing`, or `unknown`; it checks all cataloged paths at
+request time. A configured, accessible archive directory is treated as
+mounted, even if it is an empty unmounted mountpoint. Downloads recheck the
+file, reject symlinks, and can return 404 (missing) or 503 (unknown).
+`download` is a relative URL when the file was available during the search.
 
 The observation list also supports CSV:
 
@@ -143,6 +169,9 @@ printf '%s\n' '{"rule":"GetObservers","parameters":{"name":"HOBAN","limit":"5"}}
   curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
 
 printf '%s\n' '{"rule":"GetEphemeris","parameters":{"start_date":"1985-01-01","limit":"5"}}' |
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
+
+printf '%s\n' '{"rule":"GetFiles","parameters":{"filename":"halley","file_type":"DATA","limit":"5"}}' |
   curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
 ```
 

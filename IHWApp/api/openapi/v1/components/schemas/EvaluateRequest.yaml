@@ -4,13 +4,27 @@ additionalProperties: false
 properties:
   rule:
     type: string
-    enum: [GetObservations, GetNetworks, GetSubnets, GetObservatories, GetObservers, GetEphemeris]
+    enum: [GetObservations, GetNetworks, GetSubnets, GetObservatories, GetObservers, GetEphemeris, GetFiles]
   parameters:
     type: object
     description: GET query parameter values encoded as strings.
     additionalProperties:
       type: string
 oneOf:
+  - required: [rule]
+    properties:
+      rule: {const: GetFiles}
+      parameters:
+          properties:
+            limit: {type: string}
+            offset: {type: string}
+            fields: {type: string}
+            file_id: {type: string}
+            filename: {type: string}
+            file_type: {type: string}
+            network: {type: string}
+            subnet: {type: string}
+          additionalProperties: false
   - required: [rule]
     properties:
       rule: {const: GetObservations}
@@ -29,6 +43,23 @@ oneOf:
             min_solar_distance: {type: string}
             max_solar_distance: {type: string}
             file_type: {type: string}
+            syscode: {type: string}
+            object: {type: string}
+            net_num: {type: string}
+            file_id: {type: string}
+            filename: {type: string}
+            min_ra: {type: string}
+            max_ra: {type: string}
+            min_decl: {type: string}
+            max_decl: {type: string}
+            astrom_min_ra: {type: string}
+            astrom_max_ra: {type: string}
+            astrom_min_decl: {type: string}
+            astrom_max_decl: {type: string}
+            astrom_min_magnitude: {type: string}
+            astrom_max_magnitude: {type: string}
+            astrom_acceptance: {type: string}
+            astrom_image_quality: {type: string}
           additionalProperties: false
   - required: [rule]
     properties:

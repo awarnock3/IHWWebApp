@@ -19,6 +19,7 @@ class OpenAPIDocumentationTests(SimpleTestCase):
             {'rule': 'GetObservatories', 'parameters': {'name': 'Hoban'}},
             {'rule': 'GetObservers', 'parameters': {'name': 'Hoban', 'limit': '10'}},
             {'rule': 'GetEphemeris', 'parameters': {'start_date': '1985-01-01'}},
+            {'rule': 'GetFiles', 'parameters': {'filename': 'halley', 'file_type': 'DATA'}},
         )
         for request in requests:
             with self.subTest(request=request):

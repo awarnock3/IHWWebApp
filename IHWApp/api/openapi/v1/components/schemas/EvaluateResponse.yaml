@@ -3,7 +3,7 @@ required: [rule, status, count, params, items]
 properties:
   rule:
     type: string
-    enum: [GetObservations, GetNetworks, GetSubnets, GetObservatories, GetObservers, GetEphemeris]
+    enum: [GetObservations, GetNetworks, GetSubnets, GetObservatories, GetObservers, GetEphemeris, GetFiles]
   status:
     type: string
     const: success
@@ -20,6 +20,11 @@ properties:
     type: array
     items: {}
 oneOf:
+  - required: [rule]
+    properties:
+      rule: {const: GetFiles}
+      items:
+        items: {$ref: FileCatalogEntry.yaml}
   - required: [rule]
     properties:
       rule: {const: GetObservations}

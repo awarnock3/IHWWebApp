@@ -23,6 +23,10 @@
       "description": "Cross-discipline observations (`idx_meta_common`) and their related data."
     },
     {
+      "name": "Files",
+      "description": "Non-document archive file catalog and downloads."
+    },
+    {
       "name": "Networks",
       "description": "IHW networks and subnets."
     },
@@ -193,6 +197,171 @@
         }
       }
     },
+    "/files/": {
+      "get": {
+        "operationId": "listFiles",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Search non-document archive files",
+        "description": "Returns cataloged files even when their contents are unavailable.\nFiles cataloged as DOCUMENT are excluded. Availability is checked\nper result after pagination; it is not a search filter.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
+          },
+          {
+            "name": "file_id",
+            "in": "query",
+            "description": "Exact archive file ID.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "filename",
+            "in": "query",
+            "description": "Case-insensitive filename substring.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "file_type",
+            "in": "query",
+            "description": "Case-insensitive exact catalog file type.",
+            "schema": {
+              "type": "string",
+              "maxLength": 16
+            }
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "description": "Comma-separated file subnet network discipline codes.",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "subnet",
+            "in": "query",
+            "description": "Exact file subnet code.",
+            "schema": {
+              "type": "string",
+              "maxLength": 16
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of file catalog entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileCatalogPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/files/{id}/": {
+      "get": {
+        "operationId": "getFile",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Get a non-document file catalog entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File catalog entry and current availability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileCatalogEntry"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/files/{id}/download/": {
+      "get": {
+        "operationId": "downloadFile",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Download a non-document archive file",
+        "description": "Streams the exact cataloged file as an attachment after checking all\nrecorded paths. Document records are excluded. Symlinks within the archive\nare not followed.\n",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary archive file.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ArchiveUnavailable"
+          }
+        }
+      }
+    },
     "/observations/": {
       "get": {
         "operationId": "listObservations",
@@ -201,7 +370,7 @@
           "Observations"
         ],
         "summary": "Search observations",
-        "description": "Lists observations with an associated archive file. File-less observations\nare not exposed by the API. Send `Accept: text/csv` to stream all matching\nrows as an `observations.csv` attachment; in that representation `limit`\nand `offset` are ignored, while `fields` and `expand` return `400` because\nCSV columns are fixed. Text cells that could be interpreted as spreadsheet\nformulas are prefixed with an apostrophe.\n",
+        "description": "Lists observations with an associated archive file. File-less observations\nare not exposed by the API. Send `Accept: text/csv` to stream all matching\nrows as an `observations.csv` attachment; in that representation `limit`\nand `offset` are ignored, while `fields` and `expand` return `400` because\nCSV columns are fixed. Text cells that could be interpreted as spreadsheet\nformulas are prefixed with an apostrophe.\nPosition bounds match an observation if any Halley ephemeris row for its\nUTC date satisfies all supplied position bounds. They are predicted comet\npositions, not measured astrometric positions. Expanded ephemeris selects\nthe first matching row when position bounds are supplied. The separate\nsolar_distance field still comes from the first daily ephemeris row.\nAstrometric filters match only ASTR or ASTROM file-backed observations and\nrequire one astrometry metadata row to satisfy all supplied astrometric\nfilters.\n",
         "parameters": [
           {
             "$ref": "#/components/parameters/limit"
@@ -316,6 +485,168 @@
             "schema": {
               "type": "string",
               "maxLength": 16
+            }
+          },
+          {
+            "name": "syscode",
+            "in": "query",
+            "description": "Case-insensitive exact observation system code.",
+            "schema": {
+              "type": "string",
+              "maxLength": 8
+            }
+          },
+          {
+            "name": "object",
+            "in": "query",
+            "description": "Case-insensitive substring match on the observation object.",
+            "schema": {
+              "type": "string",
+              "maxLength": 24
+            }
+          },
+          {
+            "name": "net_num",
+            "in": "query",
+            "description": "Exact discipline-specific observation number.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "query",
+            "description": "Exact associated archive file ID.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "filename",
+            "in": "query",
+            "description": "Case-insensitive substring match on the associated filename.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "min_ra",
+            "in": "query",
+            "description": "Minimum Halley ephemeris right ascension in J2000 degrees. If both bounds are supplied and min_ra is greater than max_ra, the range wraps across zero.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            }
+          },
+          {
+            "name": "max_ra",
+            "in": "query",
+            "description": "Maximum Halley ephemeris right ascension in J2000 degrees. When min_ra is greater than max_ra, the range wraps across zero.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            }
+          },
+          {
+            "name": "min_decl",
+            "in": "query",
+            "description": "Minimum Halley ephemeris declination in J2000 degrees.",
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "max_decl",
+            "in": "query",
+            "description": "Maximum Halley ephemeris declination in J2000 degrees; must not be less than min_decl.",
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "astrom_min_ra",
+            "in": "query",
+            "description": "Minimum corrected astrometric right ascension in degrees; bounds wrap through zero if the minimum exceeds the maximum.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            }
+          },
+          {
+            "name": "astrom_max_ra",
+            "in": "query",
+            "description": "Maximum corrected astrometric right ascension in degrees.",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            }
+          },
+          {
+            "name": "astrom_min_decl",
+            "in": "query",
+            "description": "Minimum corrected astrometric declination in degrees.",
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "astrom_max_decl",
+            "in": "query",
+            "description": "Maximum corrected astrometric declination in degrees.",
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "astrom_min_magnitude",
+            "in": "query",
+            "description": "Minimum astrometric total magnitude.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "astrom_max_magnitude",
+            "in": "query",
+            "description": "Maximum astrometric total magnitude.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "astrom_acceptance",
+            "in": "query",
+            "description": "Astrometric acceptance flag; A is accepted and D is rejected.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "A",
+                "D"
+              ]
+            }
+          },
+          {
+            "name": "astrom_image_quality",
+            "in": "query",
+            "description": "Exact astrometric image quality code.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
             }
           }
         ],
@@ -1548,7 +1879,8 @@
               "GetSubnets",
               "GetObservatories",
               "GetObservers",
-              "GetEphemeris"
+              "GetEphemeris",
+              "GetFiles"
             ]
           },
           "parameters": {
@@ -1560,6 +1892,45 @@
           }
         },
         "oneOf": [
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetFiles"
+              },
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "type": "string"
+                  },
+                  "offset": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "type": "string"
+                  },
+                  "file_id": {
+                    "type": "string"
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "file_type": {
+                    "type": "string"
+                  },
+                  "network": {
+                    "type": "string"
+                  },
+                  "subnet": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
           {
             "required": [
               "rule"
@@ -1607,6 +1978,57 @@
                     "type": "string"
                   },
                   "file_type": {
+                    "type": "string"
+                  },
+                  "syscode": {
+                    "type": "string"
+                  },
+                  "object": {
+                    "type": "string"
+                  },
+                  "net_num": {
+                    "type": "string"
+                  },
+                  "file_id": {
+                    "type": "string"
+                  },
+                  "filename": {
+                    "type": "string"
+                  },
+                  "min_ra": {
+                    "type": "string"
+                  },
+                  "max_ra": {
+                    "type": "string"
+                  },
+                  "min_decl": {
+                    "type": "string"
+                  },
+                  "max_decl": {
+                    "type": "string"
+                  },
+                  "astrom_min_ra": {
+                    "type": "string"
+                  },
+                  "astrom_max_ra": {
+                    "type": "string"
+                  },
+                  "astrom_min_decl": {
+                    "type": "string"
+                  },
+                  "astrom_max_decl": {
+                    "type": "string"
+                  },
+                  "astrom_min_magnitude": {
+                    "type": "string"
+                  },
+                  "astrom_max_magnitude": {
+                    "type": "string"
+                  },
+                  "astrom_acceptance": {
+                    "type": "string"
+                  },
+                  "astrom_image_quality": {
                     "type": "string"
                   }
                 },
@@ -1760,6 +2182,53 @@
             }
           }
         ]
+      },
+      "FileCatalogEntry": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "arch_ver": {
+            "type": "string"
+          },
+          "filesize_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "digest": {
+            "type": "string",
+            "description": "Cataloged MD5 digest; not verified on download."
+          },
+          "subnet": {
+            "type": "string"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "available",
+              "missing",
+              "unknown"
+            ],
+            "description": "Availability at request time. `unknown` means the archive root is\nunavailable, no path is cataloged, or a path cannot be safely checked.\nAn accessible archive directory is treated as mounted.\n"
+          },
+          "download": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Relative API download URL when available; availability can change."
+          }
+        }
       },
       "NetworkRef": {
         "type": "object",
@@ -2270,7 +2739,8 @@
               "GetSubnets",
               "GetObservatories",
               "GetObservers",
-              "GetEphemeris"
+              "GetEphemeris",
+              "GetFiles"
             ]
           },
           "status": {
@@ -2295,6 +2765,21 @@
           }
         },
         "oneOf": [
+          {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "GetFiles"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/FileCatalogEntry"
+                }
+              }
+            }
+          },
           {
             "required": [
               "rule"
@@ -2386,6 +2871,40 @@
             }
           }
         ]
+      },
+      "FileCatalogPage": {
+        "type": "object",
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri-reference"
+          },
+          "previous": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri-reference"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileCatalogEntry"
+            }
+          }
+        }
       },
       "ObservationPage": {
         "type": "object",

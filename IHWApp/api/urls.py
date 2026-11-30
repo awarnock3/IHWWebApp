@@ -9,6 +9,9 @@ _canonical = [
     path('identity/', views.IdentityView.as_view(), name='identity'),
     path('help/', views.HelpView.as_view(), name='help'),
     path('evaluate/', views.EvaluateView.as_view(), name='evaluate'),
+    path('files/', views.FileListView.as_view(), name='file-list'),
+    path('files/<int:pk>/', views.FileDetailView.as_view(), name='file-detail'),
+    path('files/<int:pk>/download/', views.FileDownloadView.as_view(), name='file-download'),
     path('networks/', views.NetworkListView.as_view(), name='network-list'),
     path('subnets/', views.SubnetListView.as_view(), name='subnet-list'),
     path('observatories/', views.ObservatoryListView.as_view(), name='observatory-list'),
@@ -73,4 +76,5 @@ urlpatterns = _with_alternate_slash(_canonical) + [
         views.InvalidResourceIdView.as_view(),
     ),
     re_path(r'^observatories/[^/]+/?$', views.InvalidResourceIdView.as_view()),
+    re_path(r'^files/[^/]+(?:/download)?/?$', views.InvalidResourceIdView.as_view()),
 ]

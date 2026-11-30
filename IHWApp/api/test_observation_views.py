@@ -6,11 +6,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from django.db import connection
+from django.core.cache import cache
 from django.test import RequestFactory, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
 from core.models import (
     IdxMetaAmvis,
+    IdxMetaAstrom,
     IdxMetaCommon,
     IhwEphemeris,
     IhwFileFilepath,
@@ -34,6 +36,7 @@ class ObservationAPITests(TransactionTestCase):
         IhwEphemeris,
         IdxMetaCommon,
         IdxMetaAmvis,
+        IdxMetaAstrom,
     )
 
     @classmethod
@@ -51,7 +54,9 @@ class ObservationAPITests(TransactionTestCase):
         super().tearDownClass()
 
     def setUp(self):
+        cache.clear()
         IdxMetaAmvis.objects.all().delete()
+        IdxMetaAstrom.objects.all().delete()
         IdxMetaCommon.objects.all().delete()
         IhwEphemeris.objects.all().delete()
         IhwFileFilepath.objects.all().delete()
@@ -147,6 +152,114 @@ class ObservationAPITests(TransactionTestCase):
             'params': params, 'items': expected,
         })
         self.assertEqual(expected[0]['id'], self.observation.pk)
+
+    def test_ephemeris_position_filters_wrap_ra_and_match_one_row(self):
+        IhwEphemeris.objects.create(
+            comet='Halley', fileid=self.archive_file, date=date(1985, 12, 7),
+            ra=355, decl=60,
+        )
+        IhwEphemeris.objects.create(
+            comet='Halley', fileid=self.archive_file, date=date(1985, 12, 7),
+            ra=180, decl=0,
+        )
+        params = {
+            'min_ra': '350', 'max_ra': '10', 'min_decl': '-5',
+            'max_decl': '5', 'expand': 'ephemeris',
+        }
+        response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 0)
+
+        IhwEphemeris.objects.create(
+            comet='Halley', fileid=self.archive_file, date=date(1985, 12, 7),
+            ra=5, decl=0,
+        )
+        response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual([item['id'] for item in response.json()['results']], [self.observation.pk])
+        self.assertEqual(response.json()['results'][0]['ephemeris']['ra'], 5)
+        self.assertEqual(response.json()['results'][0]['ephemeris']['decl'], 0)
+        post = self.client.post(
+            '/api/v1/evaluate/', {'rule': 'GetObservations', 'parameters': params},
+            content_type='application/json',
+        )
+        self.assertEqual(post.status_code, 200)
+        self.assertEqual(post.json()['items'], response.json()['results'])
+
+    def test_ephemeris_position_bounds_are_validated(self):
+        for params in (
+            {'min_ra': '-1'}, {'max_ra': '360'}, {'min_decl': '-91'},
+            {'max_decl': '91'}, {'min_decl': '5', 'max_decl': '-5'},
+            {'min_ra': 'nan'}, {'max_decl': 'inf'},
+        ):
+            with self.subTest(params=params):
+                response = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(response.status_code, 400)
+
+    def test_observation_common_identifiers_filter_get_and_evaluate(self):
+        params = {
+            'syscode': 'sys01', 'object': 'all', 'net_num': '7',
+            'file_id': str(self.archive_file.pk), 'filename': 'ERVATION',
+        }
+        response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['id'] for item in response.json()['results']], [self.observation.pk])
+        post = self.client.post(
+            '/api/v1/evaluate/', {'rule': 'GetObservations', 'parameters': params},
+            content_type='application/json',
+        )
+        self.assertEqual(post.status_code, 200)
+        self.assertEqual(post.json()['items'], response.json()['results'])
+        response = self.client.get('/api/v1/observations/', {'filename': 'not-present'})
+        self.assertEqual(response.json()['count'], 0)
+
+    def test_astrometry_filters_use_measured_metadata_on_astr_subnet(self):
+        subnet = IhwSubnet.objects.create(subnet='ASTR', subnet_name='Astrometry', discipline=self.network)
+        archive_file = IhwFiles.objects.create(
+            filename='astrom.fit', subnet=subnet, type='FITS',
+            arch_ver='1', digest='b' * 32, filesize=10,
+        )
+        observation = IdxMetaCommon.objects.create(
+            network=self.network, date_obs=datetime(1986, 1, 1, tzinfo=timezone.utc),
+            net_num=1, syscode='ASTR', observer='Astrometrist', note_flag=0,
+            object='Halley', idxfileid=archive_file, linenum=1,
+        )
+        IdxMetaAstrom.objects.create(
+            meta_common=observation, jd=1, ra_reported=1, dec_reported=2,
+            ra=355, decl=2, ra_rms=0, dec_rms=0, lon_obs=0, lat_obs=0,
+            obs_code='A', mag_total=7, acceptance_flag='A', image_quality='G',
+        )
+        params = {
+            'astrom_min_ra': '350', 'astrom_max_ra': '10',
+            'astrom_min_decl': '0', 'astrom_max_decl': '5',
+            'astrom_min_magnitude': '6', 'astrom_max_magnitude': '8',
+            'astrom_acceptance': 'A', 'astrom_image_quality': 'G',
+        }
+        response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['id'] for item in response.json()['results']], [observation.pk])
+        post = self.client.post(
+            '/api/v1/evaluate/', {'rule': 'GetObservations', 'parameters': params},
+            content_type='application/json',
+        )
+        self.assertEqual(post.status_code, 200)
+        self.assertEqual(post.json()['items'], response.json()['results'])
+        expanded = self.client.get('/api/v1/observations/', {
+            'astrom_acceptance': 'A', 'expand': 'metadata',
+        })
+        self.assertEqual(expanded.json()['results'][0]['metadata']['table'], 'idx_meta_astrom')
+        response = self.client.get('/api/v1/observations/', {'astrom_acceptance': 'D'})
+        self.assertEqual(response.json()['count'], 0)
+
+    def test_astrometry_filter_validation(self):
+        for params in (
+            {'astrom_min_ra': '360'}, {'astrom_max_decl': '91'},
+            {'astrom_min_decl': '5', 'astrom_max_decl': '-5'},
+            {'astrom_min_magnitude': '8', 'astrom_max_magnitude': '7'},
+            {'astrom_acceptance': 'Z'}, {'astrom_max_magnitude': 'nan'},
+        ):
+            with self.subTest(params=params):
+                response = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(response.status_code, 400)
 
     def test_csv_export_streams_filtered_observations_without_pagination(self):
         second = IdxMetaCommon.objects.create(

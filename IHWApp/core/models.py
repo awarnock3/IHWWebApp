@@ -1072,6 +1072,7 @@ def get_subnet_metadata_model(subnet_code):
         'AMSP': IdxMetaAmsp,
         'AMV': IdxMetaAmvis,
         'AMVIS': IdxMetaAmvis,  # Alternative name for AMV
+        'ASTR': IdxMetaAstrom,
         'ASTROM': IdxMetaAstrom,
         'IRIM': IdxMetaIrim,
         'IRPH': IdxMetaIrph,

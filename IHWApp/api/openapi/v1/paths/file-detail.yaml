@@ -1,0 +1,20 @@
+get:
+  operationId: getFile
+  tags: [Files]
+  summary: Get a non-document file catalog entry
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+  responses:
+    "200":
+      description: File catalog entry and current availability.
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/FileCatalogEntry.yaml
+    "404":
+      $ref: ../components/responses/NotFound.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml

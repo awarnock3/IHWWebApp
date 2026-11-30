@@ -5,6 +5,7 @@ API_BASE_URL="${API_BASE_URL:-http://localhost/ihwapp/api/v1}"
 API_BASE_URL="${API_BASE_URL%/}"
 OBSERVATION_ID="${OBSERVATION_ID:-349243}"
 OBSERVATORY_ID="${OBSERVATORY_ID:-1714}"
+FILE_ID="${FILE_ID:-138930}"
 EPHEMERIS_DATE="${EPHEMERIS_DATE:-1981-11-26}"
 failures=0
 skipped=0
@@ -68,12 +69,17 @@ get '/stats/summary/'
 get '/stats/by-network/'
 get '/stats/by-date/?interval=month&start_date=1985-01-01&end_date=1986-12-31'
 get '/observations/?network=AMAT&start_date=1985-01-01&end_date=1986-12-31&limit=5'
+get '/observations/?min_ra=350&max_ra=10&min_decl=-5&max_decl=5&limit=5'
+get '/observations/?astrom_acceptance=A&astrom_min_magnitude=6&astrom_max_magnitude=8&limit=5'
 get "/observations/$OBSERVATION_ID/?expand=ephemeris,file" record
 get "/observations/$OBSERVATION_ID/metadata/" record
 get "/observations/$OBSERVATION_ID/ephemeris/" record
 get "/observations/$OBSERVATION_ID/file/" record
 get "/observations/$OBSERVATION_ID/fits-header/" archive
 get "/observations/$OBSERVATION_ID/pds-label/" archive
+get '/files/?filename=halley&file_type=DATA&limit=5'
+get "/files/$FILE_ID/" record
+get "/files/$FILE_ID/download/" archive
 get '/openapi.yaml'
 get '/openapi.json'
 get '/docs/'
@@ -85,6 +91,7 @@ post '{"rule":"GetSubnets","parameters":{"network":"AMAT","limit":"5"}}'
 post '{"rule":"GetObservatories","parameters":{"name":"Observatory","limit":"5"}}'
 post '{"rule":"GetObservers","parameters":{"name":"HOBAN","limit":"5"}}'
 post '{"rule":"GetEphemeris","parameters":{"start_date":"1985-01-01","limit":"5"}}'
+post '{"rule":"GetFiles","parameters":{"filename":"halley","file_type":"DATA","limit":"5"}}'
 
 printf '\nResult: %s failures, %s skipped\n' "$failures" "$skipped"
 (( failures == 0 ))

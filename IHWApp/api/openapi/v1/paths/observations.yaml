@@ -10,6 +10,14 @@ get:
     and `offset` are ignored, while `fields` and `expand` return `400` because
     CSV columns are fixed. Text cells that could be interpreted as spreadsheet
     formulas are prefixed with an apostrophe.
+    Position bounds match an observation if any Halley ephemeris row for its
+    UTC date satisfies all supplied position bounds. They are predicted comet
+    positions, not measured astrometric positions. Expanded ephemeris selects
+    the first matching row when position bounds are supplied. The separate
+    solar_distance field still comes from the first daily ephemeris row.
+    Astrometric filters match only ASTR or ASTROM file-backed observations and
+    require one astrometry metadata row to satisfy all supplied astrometric
+    filters.
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
@@ -65,6 +73,74 @@ get:
       in: query
       description: Case-insensitive match on archive file type.
       schema: {type: string, maxLength: 16}
+    - name: syscode
+      in: query
+      description: Case-insensitive exact observation system code.
+      schema: {type: string, maxLength: 8}
+    - name: object
+      in: query
+      description: Case-insensitive substring match on the observation object.
+      schema: {type: string, maxLength: 24}
+    - name: net_num
+      in: query
+      description: Exact discipline-specific observation number.
+      schema: {type: integer}
+    - name: file_id
+      in: query
+      description: Exact associated archive file ID.
+      schema: {type: integer, minimum: 1}
+    - name: filename
+      in: query
+      description: Case-insensitive substring match on the associated filename.
+      schema: {type: string, maxLength: 64}
+    - name: min_ra
+      in: query
+      description: Minimum Halley ephemeris right ascension in J2000 degrees. If both bounds are supplied and min_ra is greater than max_ra, the range wraps across zero.
+      schema: {type: number, minimum: 0, exclusiveMaximum: 360}
+    - name: max_ra
+      in: query
+      description: Maximum Halley ephemeris right ascension in J2000 degrees. When min_ra is greater than max_ra, the range wraps across zero.
+      schema: {type: number, minimum: 0, exclusiveMaximum: 360}
+    - name: min_decl
+      in: query
+      description: Minimum Halley ephemeris declination in J2000 degrees.
+      schema: {type: number, minimum: -90, maximum: 90}
+    - name: max_decl
+      in: query
+      description: Maximum Halley ephemeris declination in J2000 degrees; must not be less than min_decl.
+      schema: {type: number, minimum: -90, maximum: 90}
+    - name: astrom_min_ra
+      in: query
+      description: Minimum corrected astrometric right ascension in degrees; bounds wrap through zero if the minimum exceeds the maximum.
+      schema: {type: number, minimum: 0, exclusiveMaximum: 360}
+    - name: astrom_max_ra
+      in: query
+      description: Maximum corrected astrometric right ascension in degrees.
+      schema: {type: number, minimum: 0, exclusiveMaximum: 360}
+    - name: astrom_min_decl
+      in: query
+      description: Minimum corrected astrometric declination in degrees.
+      schema: {type: number, minimum: -90, maximum: 90}
+    - name: astrom_max_decl
+      in: query
+      description: Maximum corrected astrometric declination in degrees.
+      schema: {type: number, minimum: -90, maximum: 90}
+    - name: astrom_min_magnitude
+      in: query
+      description: Minimum astrometric total magnitude.
+      schema: {type: number}
+    - name: astrom_max_magnitude
+      in: query
+      description: Maximum astrometric total magnitude.
+      schema: {type: number}
+    - name: astrom_acceptance
+      in: query
+      description: Astrometric acceptance flag; A is accepted and D is rejected.
+      schema: {type: string, enum: [A, D]}
+    - name: astrom_image_quality
+      in: query
+      description: Exact astrometric image quality code.
+      schema: {type: string, minLength: 1, maxLength: 1}
   responses:
     "200":
       description: A page of observations, or all matching rows when requesting text/csv.

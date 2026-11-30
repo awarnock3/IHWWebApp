@@ -1,0 +1,25 @@
+get:
+  operationId: downloadFile
+  tags: [Files]
+  summary: Download a non-document archive file
+  description: |
+    Streams the exact cataloged file as an attachment after checking all
+    recorded paths. Document records are excluded. Symlinks within the archive
+    are not followed.
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+  responses:
+    "200":
+      description: Binary archive file.
+      content:
+        application/octet-stream:
+          schema: {type: string, format: binary}
+    "404":
+      $ref: ../components/responses/NotFound.yaml
+    "429":
+      $ref: ../components/responses/RateLimited.yaml
+    "503":
+      $ref: ../components/responses/ArchiveUnavailable.yaml

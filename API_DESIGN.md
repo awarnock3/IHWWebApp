@@ -20,7 +20,7 @@ The JSON examples in the endpoint sections below were drafted before checking `c
 | Draft assumption | Actual schema | Spec decision |
 |------------------|---------------|---------------|
 | `network` as code string (`AMSN`) | `ihw_network` has `id`, `netnum`, `discipline` (short code), `name` | Observation `network` filter takes discipline codes such as `LSPN`; HTML search continues to use IDs. Responses return `{id, code, name}` |
-| Several files per observation | `idx_meta_common.idxfileid` is one nullable FK; a file can serve many observations | `GET /observations/{id}/file/` (singular); download endpoint dropped |
+| Several files per observation | `idx_meta_common.idxfileid` is one nullable FK; a file can serve many observations | `GET /observations/{id}/file/` is singular; independent file search and download use `/files/` |
 | `observatory_id`, `created_at`, `updated_at` on observation | Not on `idx_meta_common` | Removed from MVP; observatories deferred to Phase 2 |
 | Ephemeris: `heliocentric_distance`, `phase_angle`, `ecliptic_*` | `ihw_ephemeris`: `r`, `delta`, `ra`, `decl`, `theta`, `beta`, `moon`, `psang`, `psamv`, ... matched by UTC date and `comet='Halley'` | Spec uses the real column names; no phase angle or ecliptic coordinates |
 | FITS header parsed into key/value JSON | `core.fits_utils` returns raw 80-char cards | JSON returns `cards[]` + `summary`; `text/plain` returns raw cards |
@@ -113,6 +113,26 @@ The observation list also supports `Accept: text/csv`. CSV streams every matchin
 
 ## Endpoints
 
+### Independent file catalog
+
+`GET /api/v1/files/` searches non-`DOCUMENT` catalog entries by `file_id`,
+`filename` (case-insensitive substring), `file_type` (exact), `network`
+(comma-separated discipline codes), or `subnet` (exact). Filters combine
+with AND. `GET /api/v1/files/{id}/` returns one entry, and
+`GET /api/v1/files/{id}/download/` streams the file as an attachment.
+`POST /api/v1/evaluate/` supports the equivalent `GetFiles` list rule.
+Classification uses the catalog type, not the filename extension.
+
+The database remains searchable without an archive. Each result reports
+`availability`: `available` if a recorded path can be opened as a regular
+file, `missing` if all recorded paths are absent under an accessible root,
+or `unknown` if the root, path, or file cannot be safely checked or no path
+is recorded. Paths are confined to `IHW_ARCHIVE_ROOT`; symlinks are not
+followed. Download rechecks availability and returns 404 for missing entries
+or files, and 503 for unknown availability. A readable directory is treated
+as a mounted archive; an empty unmounted mountpoint cannot be detected by
+this policy. Availability is a snapshot, not a filter or integrity check.
+
 ### Observations
 
 #### List/Search Observations
@@ -133,8 +153,20 @@ GET /api/v1/observations/
 | `min_solar_distance` | float | Minimum heliocentric distance (AU) | `0.5` |
 | `max_solar_distance` | float | Maximum heliocentric distance (AU) | `2.0` |
 | `file_type` | string | Case-insensitive archive file type match | `data` |
+| `syscode`, `object` | string | Exact system code; object name substring, case-insensitive | `ASTR`, `HALLEY` |
+| `net_num`, `file_id`, `filename` | integer, integer, string | Exact observation identifier or file ID; filename substring | `7`, `123`, `halley` |
+| `min_ra`, `max_ra`, `min_decl`, `max_decl` | float | Daily Halley ephemeris position in J2000 degrees | `350`, `10`, `-5`, `5` |
+| `astrom_min_ra`, `astrom_max_ra`, `astrom_min_decl`, `astrom_max_decl` | float | Corrected astrometry position in degrees | `350`, `10`, `-5`, `5` |
+| `astrom_min_magnitude`, `astrom_max_magnitude`, `astrom_acceptance`, `astrom_image_quality` | float, float, string, string | Astrometry total magnitude, acceptance (`A`/`D`), and image quality | `6`, `8`, `A`, `G` |
 | `ordering` | string | `date_obs`, `-date_obs`, `observer`, or `-observer` | `-date_obs` |
 | (none) | — | All observation endpoints require an associated archive file | — |
+
+Position bounds must match the same daily Halley ephemeris row; when expanded,
+the ephemeris is the first position-matching row. The separate
+`solar_distance` remains the value from the first daily row. Astrometry
+bounds and flags must match the same astrometry row on an `ASTR` or `ASTROM`
+subnet. RA bounds are in `[0, 360)` and wrap through zero when the minimum
+exceeds the maximum. Declination bounds are in `[-90, 90]`.
 
 **Example Request:**
 
@@ -272,7 +304,7 @@ Returns ephemeris data for the observation date.
 GET /api/v1/observations/{id}/file/
 ```
 
-Returns the single `ihw_files` record associated with the observation. This is a database record; it does not download the archive file.
+Returns the single `ihw_files` record associated with the observation. This is a database record; use the independent file download endpoint to retrieve its contents.
 
 **Example Response:**
 
@@ -808,7 +840,7 @@ Read-only technical DBA review of that instance:
 The DBA approved this review. No schema change is justified, so no SQL patch is proposed; deployment-specific workload checks remain outstanding.
 
 ### Deferred requirements (phase to be decided)
-- [x] Implement the read-only `POST /api/v1/evaluate` contract. The request names one rule (`GetObservations`, `GetNetworks`, `GetSubnets`, `GetObservatories`, `GetObservers`, or `GetEphemeris`) and supplies the corresponding GET query parameters as strings in `parameters`. The response echoes `rule` and the input as `params`, sets `status` to `success`, and returns `items` plus their count as a decimal string. Each rule uses its GET's filtering, ordering, validation, `fields`, and applicable `expand` semantics; `offset` and `limit` select the result slice (default 50, maximum 100), with no pagination links. Browser POST requests are allowed through CORS.
+- [x] Implement the read-only `POST /api/v1/evaluate` contract. The request names one rule (`GetObservations`, `GetNetworks`, `GetSubnets`, `GetObservatories`, `GetObservers`, `GetEphemeris`, or `GetFiles`) and supplies the corresponding GET query parameters as strings in `parameters`. The response echoes `rule` and the input as `params`, sets `status` to `success`, and returns `items` plus their count as a decimal string. Each rule uses its GET's filtering, ordering, validation, `fields`, and applicable `expand` semantics; `offset` and `limit` select the result slice (default 50, maximum 100), with no pagination links. Browser POST requests are allowed through CORS.
 - [x] Retain existing resource filters and add case-insensitive substring `name` filters on observers and observatories. Match the observer name and observatory name fields respectively; when both `name` and the existing `search` are supplied, combine them with AND. For example, observer `name=HOBAN` matches `A'HEARN,M/HOBAN,S`. Define the parameters in OpenAPI before implementation and add contract and behavior tests.
 - [ ] Consider additional search parameters and discipline-specific metadata filters separately; they are outside the initial `/evaluate` parity scope.
 

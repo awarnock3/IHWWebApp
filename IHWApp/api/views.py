@@ -9,8 +9,8 @@ from pathlib import Path
 from django.conf import settings
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
-from django.http import HttpResponse, QueryDict, StreamingHttpResponse
-from django.db.models import Count, Max, Min, OuterRef, Q, Subquery, Value
+from django.http import FileResponse, HttpResponse, QueryDict, StreamingHttpResponse
+from django.db.models import Count, Max, Min, OuterRef, Prefetch, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
 from django.utils.decorators import method_decorator
@@ -31,6 +31,7 @@ from core.archive_utils import (
     find_pds_label_file,
     is_archive_available,
 )
+from core.archive_files import open_catalog_file
 from core.fits_utils import (
     format_header_for_display,
     get_header_summary,
@@ -41,11 +42,12 @@ from core.models import (
     IhwNetwork, IhwSubnet,
     get_discipline_metadata, get_discipline_metadata_model,
 )
-from core.observation_queries import get_observation_queryset, utf8mb3_compatible
+from core.observation_queries import filter_position, get_observation_queryset, utf8mb3_compatible
 from .exceptions import ArchiveUnavailable
 from .serializers import (
     ArchiveFileSerializer,
     EphemerisSerializer,
+    FileCatalogSerializer,
     NetworkSerializer,
     ObservatorySerializer,
     ObserverSerializer,
@@ -213,6 +215,15 @@ class SubnetParameters(CatalogParameters):
     validate_network = ObservationFilterSerializer.validate_network
 
 
+class FileParameters(CatalogParameters):
+    file_id = serializers.IntegerField(required=False, min_value=1)
+    filename = serializers.CharField(required=False, max_length=64)
+    file_type = serializers.CharField(required=False, max_length=16)
+    network = serializers.CharField(required=False, max_length=80)
+    subnet = serializers.CharField(required=False, max_length=16)
+    validate_network = ObservationFilterSerializer.validate_network
+
+
 class ObservatoryParameters(CatalogParameters):
     name = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
     search = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
@@ -285,6 +296,69 @@ class CatalogListView(ListAPIView):
             for name in set(item.fields) - self.requested_fields:
                 item.fields.pop(name)
         return serializer
+
+
+def catalog_files():
+    return IhwFiles.objects.exclude(type__iexact='DOCUMENT').select_related('subnet').prefetch_related(
+        Prefetch('ihwfilefilepath_set', queryset=IhwFileFilepath.objects.select_related('filepathid')),
+    )
+
+
+class FileListView(CatalogListView):
+    serializer_class = FileCatalogSerializer
+    parameter_class = FileParameters
+
+    def get_queryset(self):
+        queryset = catalog_files().order_by('fileid')
+        for parameter, lookup in (
+            ('file_id', 'fileid'), ('filename', 'filename__icontains'),
+            ('file_type', 'type__iexact'), ('subnet', 'subnet__subnet__iexact'),
+        ):
+            if parameter in self.parameters:
+                if parameter == 'subnet' and not utf8mb3_compatible(self.parameters[parameter]):
+                    return queryset.none()
+                queryset = queryset.filter(**{lookup: self.parameters[parameter]})
+        if 'network' in self.parameters:
+            codes = [code for code in self.parameters['network'] if utf8mb3_compatible(code)]
+            queryset = queryset.filter(subnet__discipline__discipline__in=codes)
+        return queryset
+
+
+class FileDetailView(RetrieveAPIView):
+    permission_classes = (AllowAny,)
+    serializer_class = FileCatalogSerializer
+
+    def get_queryset(self):
+        return catalog_files()
+
+
+class BinaryRenderer(BaseRenderer):
+    media_type = 'application/octet-stream'
+    format = 'binary'
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        raise TypeError('Binary responses must be streamed.')
+
+
+class FileDownloadView(APIView):
+    permission_classes = (AllowAny,)
+    renderer_classes = (JSONRenderer, BinaryRenderer)
+
+    def handle_exception(self, exc):
+        response = super().handle_exception(exc)
+        self.request.accepted_renderer = JSONRenderer()
+        self.request.accepted_media_type = 'application/json'
+        return response
+
+    def get(self, request, pk):
+        archive_file = get_object_or_404(catalog_files(), pk=pk)
+        availability, opened = open_catalog_file(archive_file)
+        if availability == 'missing':
+            raise NotFound('Archive file was not found.')
+        if opened is None:
+            raise ArchiveUnavailable()
+        return FileResponse(opened, as_attachment=True, filename=archive_file.filename,
+                            content_type='application/octet-stream')
 
 
 class NetworkListView(CatalogListView):
@@ -572,7 +646,13 @@ class ObservationSelectionMixin:
             if observations and 'ephemeris' in item.fields:
                 dates = {observation.date_obs.date() for observation in observations}
                 ephemerides = {}
-                for row in IhwEphemeris.objects.filter(date__in=dates, comet='Halley').order_by('pk'):
+                rows = IhwEphemeris.objects.filter(date__in=dates, comet='Halley')
+                values = getattr(self, 'observation_filters', {})
+                rows = filter_position(
+                    rows, values.get('min_ra'), values.get('max_ra'),
+                    values.get('min_decl'), values.get('max_decl'),
+                )
+                for row in rows.order_by('pk'):
                     ephemerides.setdefault(row.date, row)
                 item.context['expanded_ephemeris'] = ephemerides
             if observations and 'file' in item.fields:
@@ -615,6 +695,7 @@ class ObservationListView(ObservationSelectionMixin, ListAPIView):
         filters = ObservationFilterSerializer(data=self.request.query_params)
         filters.is_valid(raise_exception=True)
         values = filters.validated_data
+        self.observation_filters = values
         return get_observation_queryset(
             start_date=values.get('start_date'),
             end_date=values.get('end_date'),
@@ -624,6 +705,19 @@ class ObservationListView(ObservationSelectionMixin, ListAPIView):
             min_solar_distance=values.get('min_solar_distance'),
             max_solar_distance=values.get('max_solar_distance'),
             file_type=values.get('file_type'),
+            syscode=values.get('syscode'),
+            object_name=values.get('object'),
+            net_num=values.get('net_num'),
+            file_id=values.get('file_id'),
+            filename=values.get('filename'),
+            min_ra=values.get('min_ra'),
+            max_ra=values.get('max_ra'),
+            min_decl=values.get('min_decl'),
+            max_decl=values.get('max_decl'),
+            astrom_filters={
+                name.removeprefix('astrom_'): value
+                for name, value in values.items() if name.startswith('astrom_')
+            },
         ).order_by(values['ordering'])
 
 
@@ -640,6 +734,7 @@ class EvaluateView(APIView):
             'GetObservatories': (ObservatoryListView, ObservatoryParameters),
             'GetObservers': (ObserverListView, ObserverParameters),
             'GetEphemeris': (EphemerisListView, EphemerisParameters),
+            'GetFiles': (FileListView, FileParameters),
         }
         data = request.data
         if not isinstance(data, dict) or set(data) != {'rule', 'parameters'}:
