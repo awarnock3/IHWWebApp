@@ -16,13 +16,15 @@ oneOf:
       rule: {const: GetFiles}
       parameters:
           properties:
-            limit: {type: string}
-            offset: {type: string}
-            fields: {type: string}
+            limit: {$ref: LimitString.yaml}
+            offset: {$ref: OffsetString.yaml}
+            fields: {$ref: FileFields.yaml}
             file_id: {type: string}
             filename: {type: string}
             file_type: {type: string}
-            network: {type: string}
+            network:
+              $ref: NetworkCodes.yaml
+              description: Up to 80 characters after trimming.
             subnet: {type: string}
           additionalProperties: false
   - required: [rule]
@@ -30,9 +32,9 @@ oneOf:
       rule: {const: GetObservations}
       parameters:
           properties:
-            limit: {type: string}
-            offset: {type: string}
-            fields: {type: string}
+            limit: {$ref: LimitString.yaml}
+            offset: {$ref: OffsetString.yaml}
+            fields: {$ref: ObservationFields.yaml}
             expand: {type: string}
             ordering: {type: string}
             start_date: {type: string}
@@ -40,24 +42,24 @@ oneOf:
             network: {type: string}
             subnet: {type: string}
             observer: {type: string}
-            min_solar_distance: {type: string}
-            max_solar_distance: {type: string}
+            min_solar_distance: {$ref: NumberString.yaml}
+            max_solar_distance: {$ref: NumberString.yaml}
             file_type: {type: string}
             syscode: {type: string}
             object: {type: string}
             net_num: {type: string}
             file_id: {type: string}
             filename: {type: string}
-            min_ra: {type: string}
-            max_ra: {type: string}
-            min_decl: {type: string}
-            max_decl: {type: string}
-            astrom_min_ra: {type: string}
-            astrom_max_ra: {type: string}
-            astrom_min_decl: {type: string}
-            astrom_max_decl: {type: string}
-            astrom_min_magnitude: {type: string}
-            astrom_max_magnitude: {type: string}
+            min_ra: {$ref: NumberString.yaml}
+            max_ra: {$ref: NumberString.yaml}
+            min_decl: {$ref: NumberString.yaml}
+            max_decl: {$ref: NumberString.yaml}
+            astrom_min_ra: {$ref: NumberString.yaml}
+            astrom_max_ra: {$ref: NumberString.yaml}
+            astrom_min_decl: {$ref: NumberString.yaml}
+            astrom_max_decl: {$ref: NumberString.yaml}
+            astrom_min_magnitude: {$ref: NumberString.yaml}
+            astrom_max_magnitude: {$ref: NumberString.yaml}
             astrom_acceptance: {type: string}
             astrom_image_quality: {type: string}
           additionalProperties: false
@@ -66,18 +68,18 @@ oneOf:
       rule: {const: GetNetworks}
       parameters:
           properties:
-            limit: {type: string}
-            offset: {type: string}
-            fields: {type: string}
+            limit: {$ref: LimitString.yaml}
+            offset: {$ref: OffsetString.yaml}
+            fields: {$ref: NetworkFields.yaml}
           additionalProperties: false
   - required: [rule]
     properties:
       rule: {const: GetSubnets}
       parameters:
           properties:
-            limit: {type: string}
-            offset: {type: string}
-            fields: {type: string}
+            limit: {$ref: LimitString.yaml}
+            offset: {$ref: OffsetString.yaml}
+            fields: {$ref: SubnetFields.yaml}
             network: {type: string}
           additionalProperties: false
   - required: [rule]
@@ -85,9 +87,9 @@ oneOf:
       rule: {const: GetObservatories}
       parameters:
           properties:
-            limit: {type: string}
-            offset: {type: string}
-            fields: {type: string}
+            limit: {$ref: LimitString.yaml}
+            offset: {$ref: OffsetString.yaml}
+            fields: {$ref: ObservatoryFields.yaml}
             name: {type: string}
             search: {type: string}
           additionalProperties: false
@@ -96,9 +98,9 @@ oneOf:
       rule: {const: GetObservers}
       parameters:
           properties:
-            limit: {type: string}
-            offset: {type: string}
-            fields: {type: string}
+            limit: {$ref: LimitString.yaml}
+            offset: {$ref: OffsetString.yaml}
+            fields: {$ref: ObserverFields.yaml}
             name: {type: string, maxLength: 64}
             search: {type: string}
           additionalProperties: false
@@ -107,9 +109,9 @@ oneOf:
       rule: {const: GetEphemeris}
       parameters:
           properties:
-            limit: {type: string}
-            offset: {type: string}
-            fields: {type: string}
+            limit: {$ref: LimitString.yaml}
+            offset: {$ref: OffsetString.yaml}
+            fields: {$ref: EphemerisFields.yaml}
             start_date: {type: string}
             end_date: {type: string}
             comet: {type: string}

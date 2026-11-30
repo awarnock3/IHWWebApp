@@ -48,6 +48,15 @@ jobs:
           baseline=$(mktemp)
           trap 'rm -f "$baseline"' EXIT
           git show "origin/$BASE_REF:IHWApp/api/openapi/v1/bundled/openapi.yaml" > "$baseline"
-          oasdiff breaking "$baseline" IHWApp/api/openapi/v1/bundled/openapi.yaml \
+          revision=IHWApp/api/openapi/v1/bundled/openapi.yaml
+          exceptions=()
+          # Only the reviewed contract correction against this exact baseline is exempt.
+          if [[ "$(sha256sum "$baseline" | cut -d' ' -f1)" == "8a04c098319c8319941b5e870cd90bac53add191011e6d02ed9ee156fa256cee" &&
+                "$(sha256sum "$revision" | cut -d' ' -f1)" == "126c9988c9125f06cdf6be6990c265a3fd0665414b93ae73980fa97df7a9ee7b" ]]; then
+            echo "Applying reviewed contract-hardening exceptions"
+            exceptions=(--err-ignore IHWApp/api/openapi/oasdiff-contract-hardening-exceptions.txt)
+          fi
+          oasdiff breaking "$baseline" "$revision" \
             --severity-levels IHWApp/api/openapi/oasdiff-severity-levels.txt \
+            "${exceptions[@]}" \
             --fail-on ERR

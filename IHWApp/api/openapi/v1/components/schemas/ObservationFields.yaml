@@ -1,0 +1,2 @@
+type: string
+pattern: '^(?:[\s\x1c-\x1f\x85]*(?:id|date_obs|network|subnet|observer|syscode|object|net_num|file_id|file_type|solar_distance|metadata|ephemeris|file)[\s\x1c-\x1f\x85]*,)*[\s\x1c-\x1f\x85]*(?:id|date_obs|network|subnet|observer|syscode|object|net_num|file_id|file_type|solar_distance|metadata|ephemeris|file)[\s\x1c-\x1f\x85]*$'

@@ -1,0 +1,2 @@
+type: string
+pattern: '^(?:[\s\x1c-\x1f\x85]*(?:date|comet|hour|jday|ra|decl|delta|deldot|r|rdot|theta|beta|moon|psang|psamv)[\s\x1c-\x1f\x85]*,)*[\s\x1c-\x1f\x85]*(?:date|comet|hour|jday|ra|decl|delta|deldot|r|rdot|theta|beta|moon|psang|psamv)[\s\x1c-\x1f\x85]*$'

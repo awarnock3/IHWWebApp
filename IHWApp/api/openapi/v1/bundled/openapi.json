@@ -213,7 +213,12 @@
             "$ref": "#/components/parameters/offset"
           },
           {
-            "$ref": "#/components/parameters/fields"
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated file fields to return; id is always included.",
+            "schema": {
+              "$ref": "#/components/schemas/FileFields"
+            }
           },
           {
             "name": "file_id",
@@ -245,10 +250,9 @@
           {
             "name": "network",
             "in": "query",
-            "description": "Comma-separated file subnet network discipline codes.",
+            "description": "Comma-separated file subnet network discipline codes, up to 80 characters after trimming.",
             "schema": {
-              "type": "string",
-              "maxLength": 80
+              "$ref": "#/components/schemas/NetworkCodes"
             }
           },
           {
@@ -379,7 +383,12 @@
             "$ref": "#/components/parameters/offset"
           },
           {
-            "$ref": "#/components/parameters/fields"
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated observation fields to return; id is always included.",
+            "schema": {
+              "$ref": "#/components/schemas/ObservationFields"
+            }
           },
           {
             "$ref": "#/components/parameters/expand"
@@ -642,10 +651,9 @@
           {
             "name": "astrom_image_quality",
             "in": "query",
-            "description": "Exact astrometric image quality code.",
+            "description": "Exact astrometric image quality code; an empty value is ignored.",
             "schema": {
               "type": "string",
-              "minLength": 1,
               "maxLength": 1
             }
           }
@@ -693,7 +701,12 @@
           "$ref": "#/components/parameters/observationId"
         },
         {
-          "$ref": "#/components/parameters/fields"
+          "name": "fields",
+          "in": "query",
+          "description": "Comma-separated observation fields to return; id is always included.",
+          "schema": {
+            "$ref": "#/components/schemas/ObservationDetailFields"
+          }
         },
         {
           "$ref": "#/components/parameters/expand"
@@ -1000,7 +1013,12 @@
             "$ref": "#/components/parameters/offset"
           },
           {
-            "$ref": "#/components/parameters/fields"
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated network fields to return; id is always included.",
+            "schema": {
+              "$ref": "#/components/schemas/NetworkFields"
+            }
           }
         ],
         "responses": {
@@ -1050,7 +1068,12 @@
             "$ref": "#/components/parameters/offset"
           },
           {
-            "$ref": "#/components/parameters/fields"
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated subnet fields to return; id is always included.",
+            "schema": {
+              "$ref": "#/components/schemas/SubnetFields"
+            }
           },
           {
             "name": "network",
@@ -1109,7 +1132,12 @@
             "$ref": "#/components/parameters/offset"
           },
           {
-            "$ref": "#/components/parameters/fields"
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated observatory fields to return; id is always included.",
+            "schema": {
+              "$ref": "#/components/schemas/ObservatoryFields"
+            }
           },
           {
             "name": "name",
@@ -1226,7 +1254,12 @@
             "$ref": "#/components/parameters/offset"
           },
           {
-            "$ref": "#/components/parameters/fields"
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated observer fields to return.",
+            "schema": {
+              "$ref": "#/components/schemas/ObserverFields"
+            }
           },
           {
             "name": "name",
@@ -1295,7 +1328,12 @@
             "$ref": "#/components/parameters/offset"
           },
           {
-            "$ref": "#/components/parameters/fields"
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated ephemeris fields to return.",
+            "schema": {
+              "$ref": "#/components/schemas/EphemerisFields"
+            }
           },
           {
             "name": "start_date",
@@ -1863,6 +1901,54 @@
           }
         }
       },
+      "LimitString": {
+        "type": "string",
+        "description": "Page size encoded as a string, between 1 and 100; an empty value is ignored. Non-ASCII inputs are validated by the server.",
+        "pattern": "^(?:|\\s*\\+?(?:0_?)*(?:[1-9](?:_?[0-9])?|1_?0_?0)(?:\\.0*)?\\s*|[\\s\\S]*[^\\x00-\\x7F][\\s\\S]*)$"
+      },
+      "OffsetString": {
+        "type": "string",
+        "description": "Nonnegative offset encoded as a string; an empty value is ignored. Non-ASCII inputs are validated by the server.",
+        "pattern": "^(?:|\\s*(?:\\+?[0-9](?:_?[0-9])*|-0(?:_?0)*)(?:\\.0*)?\\s*|[\\s\\S]*[^\\x00-\\x7F][\\s\\S]*)$"
+      },
+      "FileFields": {
+        "type": "string",
+        "pattern": "^(?:[\\s\\x1c-\\x1f\\x85]*(?:id|filename|type|arch_ver|filesize_bytes|digest|subnet|availability|download)[\\s\\x1c-\\x1f\\x85]*,)*[\\s\\x1c-\\x1f\\x85]*(?:id|filename|type|arch_ver|filesize_bytes|digest|subnet|availability|download)[\\s\\x1c-\\x1f\\x85]*$"
+      },
+      "NetworkCodes": {
+        "type": "string",
+        "description": "Comma-separated network codes, each at most eight characters after trimming whitespace.",
+        "pattern": "^(?:|[\\s\\x1c-\\x1f\\x85]*[^,\\s\\x1c-\\x1f\\x85\\x00](?:[^,\\x00]{0,6}[^,\\s\\x1c-\\x1f\\x85\\x00])?[\\s\\x1c-\\x1f\\x85]*(?:,[\\s\\x1c-\\x1f\\x85]*[^,\\s\\x1c-\\x1f\\x85\\x00](?:[^,\\x00]{0,6}[^,\\s\\x1c-\\x1f\\x85\\x00])?[\\s\\x1c-\\x1f\\x85]*)*)$"
+      },
+      "ObservationFields": {
+        "type": "string",
+        "pattern": "^(?:[\\s\\x1c-\\x1f\\x85]*(?:id|date_obs|network|subnet|observer|syscode|object|net_num|file_id|file_type|solar_distance|metadata|ephemeris|file)[\\s\\x1c-\\x1f\\x85]*,)*[\\s\\x1c-\\x1f\\x85]*(?:id|date_obs|network|subnet|observer|syscode|object|net_num|file_id|file_type|solar_distance|metadata|ephemeris|file)[\\s\\x1c-\\x1f\\x85]*$"
+      },
+      "NumberString": {
+        "type": "string",
+        "description": "A decimal or scientific-notation number encoded as a string; an empty value is ignored. Non-ASCII inputs are validated by the server, as are ranges and cross-field constraints.",
+        "pattern": "^(?:|\\s*[+-]?(?:(?:[0-9](?:_?[0-9])*)(?:\\.(?:[0-9](?:_?[0-9])*)?)?|\\.[0-9](?:_?[0-9])*)(?:[eE][+-]?[0-9](?:_?[0-9])*)?\\s*|[\\s\\S]*[^\\x00-\\x7F][\\s\\S]*)$"
+      },
+      "NetworkFields": {
+        "type": "string",
+        "pattern": "^(?:[\\s\\x1c-\\x1f\\x85]*(?:id|code|name|subnet_count|observation_count)[\\s\\x1c-\\x1f\\x85]*,)*[\\s\\x1c-\\x1f\\x85]*(?:id|code|name|subnet_count|observation_count)[\\s\\x1c-\\x1f\\x85]*$"
+      },
+      "SubnetFields": {
+        "type": "string",
+        "pattern": "^(?:[\\s\\x1c-\\x1f\\x85]*(?:id|code|name|network|observation_count|has_metadata_table|metadata_table)[\\s\\x1c-\\x1f\\x85]*,)*[\\s\\x1c-\\x1f\\x85]*(?:id|code|name|network|observation_count|has_metadata_table|metadata_table)[\\s\\x1c-\\x1f\\x85]*$"
+      },
+      "ObservatoryFields": {
+        "type": "string",
+        "pattern": "^(?:[\\s\\x1c-\\x1f\\x85]*(?:id|system|observatory|location|instrument|longitude|latitude|subdiscipline|telescope|aperture)[\\s\\x1c-\\x1f\\x85]*,)*[\\s\\x1c-\\x1f\\x85]*(?:id|system|observatory|location|instrument|longitude|latitude|subdiscipline|telescope|aperture)[\\s\\x1c-\\x1f\\x85]*$"
+      },
+      "ObserverFields": {
+        "type": "string",
+        "pattern": "^(?:[\\s\\x1c-\\x1f\\x85]*(?:name|observation_count|networks|date_range)[\\s\\x1c-\\x1f\\x85]*,)*[\\s\\x1c-\\x1f\\x85]*(?:name|observation_count|networks|date_range)[\\s\\x1c-\\x1f\\x85]*$"
+      },
+      "EphemerisFields": {
+        "type": "string",
+        "pattern": "^(?:[\\s\\x1c-\\x1f\\x85]*(?:date|comet|hour|jday|ra|decl|delta|deldot|r|rdot|theta|beta|moon|psang|psamv)[\\s\\x1c-\\x1f\\x85]*,)*[\\s\\x1c-\\x1f\\x85]*(?:date|comet|hour|jday|ra|decl|delta|deldot|r|rdot|theta|beta|moon|psang|psamv)[\\s\\x1c-\\x1f\\x85]*$"
+      },
       "EvaluateRequest": {
         "type": "object",
         "required": [
@@ -1903,13 +1989,13 @@
               "parameters": {
                 "properties": {
                   "limit": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/LimitString"
                   },
                   "offset": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/OffsetString"
                   },
                   "fields": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/FileFields"
                   },
                   "file_id": {
                     "type": "string"
@@ -1921,7 +2007,8 @@
                     "type": "string"
                   },
                   "network": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NetworkCodes",
+                    "description": "Up to 80 characters after trimming."
                   },
                   "subnet": {
                     "type": "string"
@@ -1942,13 +2029,13 @@
               "parameters": {
                 "properties": {
                   "limit": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/LimitString"
                   },
                   "offset": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/OffsetString"
                   },
                   "fields": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/ObservationFields"
                   },
                   "expand": {
                     "type": "string"
@@ -1972,10 +2059,10 @@
                     "type": "string"
                   },
                   "min_solar_distance": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "max_solar_distance": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "file_type": {
                     "type": "string"
@@ -1996,34 +2083,34 @@
                     "type": "string"
                   },
                   "min_ra": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "max_ra": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "min_decl": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "max_decl": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "astrom_min_ra": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "astrom_max_ra": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "astrom_min_decl": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "astrom_max_decl": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "astrom_min_magnitude": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "astrom_max_magnitude": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NumberString"
                   },
                   "astrom_acceptance": {
                     "type": "string"
@@ -2047,13 +2134,13 @@
               "parameters": {
                 "properties": {
                   "limit": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/LimitString"
                   },
                   "offset": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/OffsetString"
                   },
                   "fields": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/NetworkFields"
                   }
                 },
                 "additionalProperties": false
@@ -2071,13 +2158,13 @@
               "parameters": {
                 "properties": {
                   "limit": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/LimitString"
                   },
                   "offset": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/OffsetString"
                   },
                   "fields": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/SubnetFields"
                   },
                   "network": {
                     "type": "string"
@@ -2098,13 +2185,13 @@
               "parameters": {
                 "properties": {
                   "limit": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/LimitString"
                   },
                   "offset": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/OffsetString"
                   },
                   "fields": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/ObservatoryFields"
                   },
                   "name": {
                     "type": "string"
@@ -2128,13 +2215,13 @@
               "parameters": {
                 "properties": {
                   "limit": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/LimitString"
                   },
                   "offset": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/OffsetString"
                   },
                   "fields": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/ObserverFields"
                   },
                   "name": {
                     "type": "string",
@@ -2159,13 +2246,13 @@
               "parameters": {
                 "properties": {
                   "limit": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/LimitString"
                   },
                   "offset": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/OffsetString"
                   },
                   "fields": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/EphemerisFields"
                   },
                   "start_date": {
                     "type": "string"
@@ -2940,6 +3027,10 @@
           }
         }
       },
+      "ObservationDetailFields": {
+        "type": "string",
+        "pattern": "^(?:[\\s\\x1c-\\x1f\\x85]*(?:id|date_obs|network|subnet|observer|syscode|object|net_num|file_id|file_type|solar_distance|metadata|ephemeris|file|note|linenum)[\\s\\x1c-\\x1f\\x85]*,)*[\\s\\x1c-\\x1f\\x85]*(?:id|date_obs|network|subnet|observer|syscode|object|net_num|file_id|file_type|solar_distance|metadata|ephemeris|file|note|linenum)[\\s\\x1c-\\x1f\\x85]*$"
+      },
       "Observation": {
         "allOf": [
           {
@@ -3540,16 +3631,6 @@
           "type": "integer",
           "minimum": 0,
           "default": 0
-        }
-      },
-      "fields": {
-        "name": "fields",
-        "in": "query",
-        "x-implementation-phase": 2,
-        "description": "Comma-separated top-level response property names to include. Names must be\nproperties of the operation's item schema. If omitted, all default fields\nare returned. `id` remains in the result when the item schema defines it.\nThe pagination envelope is unchanged. Unknown names return 400.\n",
-        "schema": {
-          "type": "string",
-          "minLength": 1
         }
       },
       "expand": {

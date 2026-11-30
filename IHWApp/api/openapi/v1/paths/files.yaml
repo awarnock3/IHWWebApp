@@ -9,7 +9,10 @@ get:
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
-    - $ref: ../components/parameters/fields.yaml
+    - name: fields
+      in: query
+      description: Comma-separated file fields to return; id is always included.
+      schema: {$ref: ../components/schemas/FileFields.yaml}
     - name: file_id
       in: query
       description: Exact archive file ID.
@@ -24,8 +27,8 @@ get:
       schema: {type: string, maxLength: 16}
     - name: network
       in: query
-      description: Comma-separated file subnet network discipline codes.
-      schema: {type: string, maxLength: 80}
+      description: Comma-separated file subnet network discipline codes, up to 80 characters after trimming.
+      schema: {$ref: ../components/schemas/NetworkCodes.yaml}
     - name: subnet
       in: query
       description: Exact file subnet code.

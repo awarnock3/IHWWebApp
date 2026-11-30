@@ -212,6 +212,11 @@ class ObservationAPITests(TransactionTestCase):
         response = self.client.get('/api/v1/observations/', {'filename': 'not-present'})
         self.assertEqual(response.json()['count'], 0)
 
+    def test_out_of_range_file_id_returns_no_observations(self):
+        response = self.client.get('/api/v1/observations/', {'file_id': '9223372036854775808'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 0)
+
     def test_astrometry_filters_use_measured_metadata_on_astr_subnet(self):
         subnet = IhwSubnet.objects.create(subnet='ASTR', subnet_name='Astrometry', discipline=self.network)
         archive_file = IhwFiles.objects.create(

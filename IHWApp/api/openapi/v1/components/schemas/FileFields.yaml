@@ -1,0 +1,2 @@
+type: string
+pattern: '^(?:[\s\x1c-\x1f\x85]*(?:id|filename|type|arch_ver|filesize_bytes|digest|subnet|availability|download)[\s\x1c-\x1f\x85]*,)*[\s\x1c-\x1f\x85]*(?:id|filename|type|arch_ver|filesize_bytes|digest|subnet|availability|download)[\s\x1c-\x1f\x85]*$'

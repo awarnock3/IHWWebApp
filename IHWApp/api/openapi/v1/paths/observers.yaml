@@ -6,7 +6,10 @@ get:
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
-    - $ref: ../components/parameters/fields.yaml
+    - name: fields
+      in: query
+      description: Comma-separated observer fields to return.
+      schema: {$ref: ../components/schemas/ObserverFields.yaml}
     - name: name
       in: query
       description: Case-insensitive substring match on observer name; combined with search using AND.

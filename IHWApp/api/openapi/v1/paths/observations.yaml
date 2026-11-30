@@ -21,7 +21,10 @@ get:
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
-    - $ref: ../components/parameters/fields.yaml
+    - name: fields
+      in: query
+      description: Comma-separated observation fields to return; id is always included.
+      schema: {$ref: ../components/schemas/ObservationFields.yaml}
     - $ref: ../components/parameters/expand.yaml
     - name: ordering
       in: query
@@ -139,8 +142,8 @@ get:
       schema: {type: string, enum: [A, D]}
     - name: astrom_image_quality
       in: query
-      description: Exact astrometric image quality code.
-      schema: {type: string, minLength: 1, maxLength: 1}
+      description: Exact astrometric image quality code; an empty value is ignored.
+      schema: {type: string, maxLength: 1}
   responses:
     "200":
       description: A page of observations, or all matching rows when requesting text/csv.

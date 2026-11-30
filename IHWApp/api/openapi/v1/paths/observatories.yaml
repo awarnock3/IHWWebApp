@@ -6,7 +6,10 @@ get:
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
-    - $ref: ../components/parameters/fields.yaml
+    - name: fields
+      in: query
+      description: Comma-separated observatory fields to return; id is always included.
+      schema: {$ref: ../components/schemas/ObservatoryFields.yaml}
     - name: name
       in: query
       description: Case-insensitive substring match on observatory name; combined with search using AND.

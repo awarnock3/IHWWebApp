@@ -6,7 +6,10 @@ get:
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
-    - $ref: ../components/parameters/fields.yaml
+    - name: fields
+      in: query
+      description: Comma-separated subnet fields to return; id is always included.
+      schema: {$ref: ../components/schemas/SubnetFields.yaml}
     - name: network
       in: query
       description: Filter by comma-separated parent network discipline codes, case-insensitively.

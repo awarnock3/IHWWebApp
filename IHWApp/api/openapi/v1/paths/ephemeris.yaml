@@ -9,7 +9,10 @@ get:
   parameters:
     - $ref: ../components/parameters/limit.yaml
     - $ref: ../components/parameters/offset.yaml
-    - $ref: ../components/parameters/fields.yaml
+    - name: fields
+      in: query
+      description: Comma-separated ephemeris fields to return.
+      schema: {$ref: ../components/schemas/EphemerisFields.yaml}
     - name: start_date
       in: query
       description: Include entries on or after this UTC date.

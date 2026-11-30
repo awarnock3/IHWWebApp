@@ -1,6 +1,7 @@
+from django.db import connections
 from django.db.models import Exists, OuterRef, Q, Subquery
 
-from .models import IdxMetaAstrom, IdxMetaCommon, IhwEphemeris
+from .models import IdxMetaAstrom, IdxMetaCommon, IhwEphemeris, IhwFiles
 
 
 def utf8mb3_compatible(value):
@@ -75,6 +76,11 @@ def get_observation_queryset(
     if net_num is not None:
         queryset = queryset.filter(net_num=net_num)
     if file_id is not None:
+        minimum, maximum = connections[queryset.db].ops.integer_field_range(
+            IhwFiles._meta.pk.get_internal_type(),
+        )
+        if (minimum is not None and file_id < minimum) or (maximum is not None and file_id > maximum):
+            return queryset.none()
         queryset = queryset.filter(idxfileid_id=file_id)
     if filename:
         queryset = queryset.filter(idxfileid__filename__icontains=filename)

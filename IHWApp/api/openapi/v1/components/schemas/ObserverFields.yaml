@@ -1,0 +1,2 @@
+type: string
+pattern: '^(?:[\s\x1c-\x1f\x85]*(?:name|observation_count|networks|date_range)[\s\x1c-\x1f\x85]*,)*[\s\x1c-\x1f\x85]*(?:name|observation_count|networks|date_range)[\s\x1c-\x1f\x85]*$'
