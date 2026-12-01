@@ -1,7 +1,9 @@
 # IHW Django Archive - TODO List
 
-**Last Updated:** 2026-04-21  
-**Current Phase:** Phase 10 - Metadata Display Implementation
+**Last Updated:** 2026-12-01
+
+**Current Status:** Core API and approved discipline-filter batches implemented;
+code-review fixes and deployment/data validation remain outstanding.
 
 ---
 
@@ -108,6 +110,14 @@
 - ✅ Field name mismatches corrected (decl vs dec, iso_din vs filter_name, etc.)
 - ✅ All models tested and working with real data
 
+### REST API and Discipline Filters
+- [x] Implement the read-only v1 API, OpenAPI documentation, GET search and
+  `POST /evaluate/` parity, observation CSV export, and independent file
+  search/download.
+- [x] Implement the approved Astrometry, Amateur, Spectroscopy/Infrared,
+  Photometry/Polarimetry, Large-scale/Near-nucleus, Meteor, and Radio filters.
+- [x] Implement private API metrics and local monitoring assets.
+
 ---
 
 ## 🚧 In Progress
@@ -202,16 +212,14 @@ These features enhance the UI without requiring archive files, making the interf
 **Documentation:** See METADATA_MODEL_AUDIT.md for field audit details
 
 #### File Downloads
-**Note:** Lower priority than UI enhancements above. Archive files not always available.
+**Status:** The API file catalog and streaming download endpoint are
+implemented. The tasks below concern the HTML interface and additional
+operational validation; archive files are not always available.
 
-- [ ] Create FileDownloadView with proper Content-Type headers
-- [ ] Support FITS files (.fit, .fits)
-- [ ] Support other file types (PDS labels, catalogs, etc.)
+- [x] Provide API downloads with streaming and missing-file handling
 - [ ] Add download button to observation detail page
-- [ ] Use FileResponse or X-Sendfile for efficient delivery
-- [ ] Add error handling for missing files
 - [ ] Optional: Add download logging/tracking
-- [ ] Test with various file sizes
+- [ ] Validate downloads with representative archive files and sizes
 
 #### Database Consistency Scanning
 - [ ] Create generic network scanner (based on AMV scan)
@@ -233,125 +241,63 @@ These features enhance the UI without requiring archive files, making the interf
 ### Medium Priority
 
 #### REST API Development
-**Status:** Design phase
-**Framework:** Django REST Framework (DRF) recommended
+**Status:** Implemented, with follow-up work below. The API is read-only;
+`POST /evaluate/` performs searches, not writes. The observation file endpoint
+is singular (`/observations/{id}/file/`), and independent downloads use
+`/files/{id}/download/`. See [API examples](API_EXAMPLES.md) and the
+OpenAPI source at `IHWApp/api/openapi/v1/openapi.yaml`.
 
-**Core Endpoints:**
-- [ ] **Search API**
-  - `GET /api/v1/observations/` - List/search observations with filtering
-    - Query params: start_date, end_date, network, subnet, observer, min_distance, max_distance
-    - Pagination support (limit/offset or cursor-based)
-    - Returns: observation list with basic fields + links to detail endpoints
-  - `GET /api/v1/observations/{id}/` - Single observation details
-  - `GET /api/v1/observations/{id}/metadata/` - Discipline-specific metadata
-  - `GET /api/v1/observations/{id}/ephemeris/` - Ephemeris data for observation date
-  - `GET /api/v1/observations/{id}/files/` - List associated files
-
-- [ ] **FITS/PDS API**
-  - `GET /api/v1/observations/{id}/fits-header/` - FITS header as JSON
-  - `GET /api/v1/observations/{id}/pds-label/` - PDS label as JSON
-  - Raw text versions available with `Accept: text/plain` header
-
-- [ ] **Reference Data APIs**
-  - `GET /api/v1/networks/` - List all networks
-  - `GET /api/v1/subnets/` - List all subnets (filterable by network)
-  - `GET /api/v1/observatories/` - List observatories
-  - `GET /api/v1/observatories/{id}/` - Observatory details
-  - `GET /api/v1/observers/` - List unique observers (searchable)
-
-- [ ] **Ephemeris API**
-  - `GET /api/v1/ephemeris/` - Query ephemeris by date range
-  - `GET /api/v1/ephemeris/{date}/` - Single date ephemeris
-  - Returns: heliocentric distance, geocentric distance, phase angle, etc.
-
-- [ ] **Statistics API**
-  - `GET /api/v1/stats/summary/` - Overall dataset statistics
-  - `GET /api/v1/stats/by-network/` - Observation counts by network
-  - `GET /api/v1/stats/by-date/` - Timeline data (observations per day/month)
-
-**API Features:**
-- [ ] Authentication (optional - API key or OAuth2 for rate limiting)
-- [ ] Rate limiting (e.g., 100 requests/hour for unauthenticated)
-- [ ] CORS support for browser-based clients
-- [ ] API versioning (`/api/v1/`)
-- [ ] OpenAPI/Swagger documentation
-- [ ] Response format: JSON (with option for CSV export on search endpoints)
-- [ ] Error handling: Standard HTTP codes + error detail objects
-- [ ] Filtering, sorting, pagination standards across all list endpoints
-- [ ] Field selection: `?fields=id,date,observer` to limit response size
-- [ ] Expansion: `?expand=metadata,ephemeris` to include related data
-
-**Implementation Notes:**
-- Use Django REST Framework serializers for all models
-- Implement ViewSets for consistent CRUD operations
-- Add URL router configuration (`urls.py`)
-- Consider read-only API initially (no POST/PUT/DELETE)
-- Archive file downloads via API only when archive available
-- Document all endpoints in OpenAPI format
-- Add rate limiting with `django-ratelimit` or DRF throttling
-- Consider ETags/caching headers for performance
-- Add HATEOAS links for discoverability
-
-**Use Cases:**
-- Automated data analysis pipelines
-- External visualization tools
-- Mobile apps
-- Third-party integrations
-- Bulk data extraction for research
-- Monitoring/alerting systems
-
-**Example Response Format:**
-```json
-{
-  "count": 69094,
-  "next": "/api/v1/observations/?page=2",
-  "previous": null,
-  "results": [
-    {
-      "id": 324005,
-      "date": "1985-12-07T00:00:00Z",
-      "network": "AMSN",
-      "subnet": "AMV",
-      "observer": "John Doe",
-      "files_count": 2,
-      "has_metadata": true,
-      "links": {
-        "self": "/api/v1/observations/324005/",
-        "metadata": "/api/v1/observations/324005/metadata/",
-        "files": "/api/v1/observations/324005/files/"
-      }
-    }
-  ]
-}
-```
+- [x] Confine API and HTML FITS/PDS sidecars to the archive root.
+- [x] Return JSON errors for invalid CSV requests.
+- [x] Recognize only the exact, space-padded FITS `END` card.
+- [x] Parse quoted FITS values without truncating slashes or escaped quotes.
+- [ ] Validate new discipline filters against the target MariaDB schema, real
+  records, units, flags, and representative query plans. In particular,
+  verify Radio MHz/Hz normalization and spectroscopy resolution.
+- [ ] Determine whether the visual meteor total field is a count or observing
+  duration before considering a numeric filter.
+- [ ] Replace illustrative API example values with live-verified values before
+  public deployment.
+- [ ] Complete deployment-specific monitoring and error-tracking decisions;
+  configure and test Alertmanager and a delivery destination if notifications
+  are needed. Local Prometheus/Grafana assets and instrumentation are in place.
+- [ ] Consider an automated complete route-to-OpenAPI drift check; existing
+  CI checks lint, bundle reproducibility, and breaking changes.
+- [ ] Decide whether to publish generated client packages; no release target is
+  selected. API keys are not planned for the public read-only v1 contract.
 
 #### Enhanced Metadata Display
 - [ ] Add unit conversion (distances in km/AU, wavelengths in nm/µm)
 - [ ] Make observatory_id clickable (link to observatory details)
-- [ ] Group metadata fields by category (Instrument, Conditions, Measurements)
+- [x] Group metadata fields by category (Instrument, Conditions, Measurements)
 - [ ] Add tooltips for technical terms
 - [ ] Show metadata field definitions on hover
 
 #### Observatory Data
-- [ ] Create IhwObservatory model
+- [ ] Determine whether the existing observatory appendix model supports the
+  desired HTML display before proposing any additional model
 - [ ] Display observatory details (name, location, coordinates)
 - [ ] Link from observation metadata
 - [ ] Add observatory search/filter
 
 #### Advanced Search Features
-- [ ] Coordinate range search (RA/Dec boxes)
-- [ ] Object type filtering
+- [ ] Add coordinate range search (RA/Dec boxes) to the HTML interface; the
+  API already supports coordinate bounds
+- [ ] Add object filtering to the HTML interface; the API supports object
+  name substring filtering
 - [ ] Multiple date range periods (OR logic)
 - [ ] Full-text search in observer notes
-- [ ] Metadata field filters (wavelength, magnitude, etc.)
-- [ ] Export search results (CSV, JSON formats)
+- [ ] Consider metadata field filters in the HTML interface; approved
+  discipline filters are implemented in the API
+- [ ] Add HTML search export; observation CSV and JSON are available via API
 - [ ] Save search queries
 
 ### Low Priority
 
 #### Documentation Improvements
-- [ ] OpenAPI/Swagger API documentation
-- [ ] API client examples (Python, JavaScript, curl)
+- [x] OpenAPI/Swagger API documentation
+- [x] API curl examples
+- [ ] Add Python and JavaScript API client examples
 - [ ] User guide with screenshots
 - [ ] Developer setup guide
 - [ ] Database schema diagram
@@ -365,7 +311,8 @@ These features enhance the UI without requiring archive files, making the interf
 - [ ] Data quality flags/reporting
 
 #### Performance Optimization
-- [ ] Add database indexes for common queries
+- [ ] Review representative query plans with a DBA before proposing indexes;
+  do not alter the legacy schema without an agreed SQL patch
 - [ ] Implement query result caching
 - [ ] Optimize large result set pagination
 - [ ] Add database query logging
@@ -467,10 +414,19 @@ These features enhance the UI without requiring archive files, making the interf
 **Other Networks:**
 - Not yet scanned (scanning in progress/planned)
 
-### Test Issues
-- 3 unit tests fail with SQLite (form choices need real tables)
-- Tests pass with MariaDB
-- Need to mock ModelChoiceField for SQLite tests
+### API Code Review
+- All four findings are addressed in [CODE_REVIEW.md](CODE_REVIEW.md). The
+  latest full SQLite run passed 179 tests with 31 existing unsupported
+  schema-comment warnings; live archive and MariaDB behavior remain unverified.
+
+### Local Git Credential
+- [ ] Revoke or rotate the credential embedded in the local Git remote URL,
+  and replace the remote URL with a credential-free URL. Do not copy the
+  credential into documentation or logs.
+
+### Archive Text Viewer
+- [x] Confine the HTML `/file/{id}/` viewer to the archive root using
+  descriptor-relative traversal and symlink protections.
 
 ---
 
@@ -509,7 +465,7 @@ These features enhance the UI without requiring archive files, making the interf
 ### Bulk Operations
 - [ ] Batch download (zip multiple files)
 - [ ] Bulk metadata export
-- [ ] Query API for programmatic access
+- [x] Query API for programmatic access
 - [ ] Data synchronization tools
 
 ---
@@ -527,18 +483,20 @@ These features enhance the UI without requiring archive files, making the interf
 1. Mark with `[x]`
 2. Move to "✅ Completed" section (with phase grouping)
 3. Update git commit in notes
-4. Update plan.md if major milestone
+4. Update the relevant project plan if a major milestone changes
 
 ### Dependencies:
 - File downloads requires archive to be mounted
 - Advanced search may require new database indexes
-- Some features may need Django migrations (if we add new tables)
+- The legacy MariaDB schema must not be changed by Django migrations; any
+  database changes require a separately agreed SQL patch.
 
 ---
 
 ## 🔗 Related Documents
 
-- **plan.md** - Detailed implementation plans and notes
+- **../IHW.plan** - Project implementation plans and notes
+- **CODE_REVIEW.md** - API review remediation checklist
 - **DATABASE_INCONSISTENCIES.md** - Known database issues
 - **METADATA_DISPLAY.md** - Metadata feature documentation
 - **FITS_PDS_IMPLEMENTATION.md** - FITS/PDS viewer details

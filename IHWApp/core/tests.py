@@ -3,6 +3,8 @@ Unit tests for IHW core models
 """
 from django.test import TestCase
 from datetime import datetime, date
+from io import BytesIO
+from core.fits_utils import get_header_summary, read_fits_header_stream
 from core.models import (
     IhwNetwork, IhwSubnet, IhwFiles, IhwFilepath,
     IhwFileFilepath, IhwEphemeris, IdxMetaCommon, IdxMetaIrpol
@@ -106,3 +108,51 @@ class IdxMetaIrpolModelTest(TestCase):
             concrete_fields,
             ['id', 'meta_common', 'syscode', 'observatory_id'],
         )
+
+
+class FitsHeaderTest(TestCase):
+    def test_summary_parses_quoted_values_and_comments(self):
+        cases = (
+            ("OBJECT  = '1P/Halley' / comet", 'OBJECT', '1P/Halley'),
+            ("OBSERVER= 'O''Brien / team' / comment", 'OBSERVER', "O'Brien / team"),
+            ("OBJECT  = '1P/Halley'", 'OBJECT', '1P/Halley'),
+            ("OBJECT  = '''quoted''' / comment", 'OBJECT', "'quoted'"),
+            ("OBJECT  = '''' / comment", 'OBJECT', "'"),
+            ("OBJECT  = '' / comment", 'OBJECT', ''),
+            ("OBJECT  = '  HALLEY  ' / comment", 'OBJECT', 'HALLEY'),
+            ("BITPIX  = 16 / comment", 'BITPIX', '16'),
+            ("NAXIS   = 0", 'NAXIS', '0'),
+            ("OBSERVER= O'Brien / comment", 'OBSERVER', "O'Brien"),
+            ("EMPTY   = / comment", 'EMPTY', ''),
+            ("EMPTY   =", 'EMPTY', ''),
+        )
+        for card, key, expected in cases:
+            with self.subTest(card=card):
+                self.assertEqual(get_header_summary([card.ljust(80), 'END'.ljust(80)])[key], expected)
+
+    def test_exact_end_card_terminates_reading_and_summary(self):
+        cards = [
+            'SIMPLE  =                    T'.ljust(80),
+            "ENDTIME = '12:00'".ljust(80),
+            'END1    =                    1'.ljust(80),
+            'END     =                    2'.ljust(80),
+            ' END'.ljust(80),
+            'end'.ljust(80),
+            "OBJECT  = 'HALLEY'".ljust(80),
+            'END'.ljust(80),
+            "OBSERVER= 'AFTER'".ljust(80),
+        ]
+        stream = BytesIO(''.join(cards).ljust(2880).encode('ascii'))
+        self.assertEqual(read_fits_header_stream(stream), cards[:8])
+        summary = get_header_summary(cards)
+        self.assertEqual(summary['ENDTIME'], '12:00')
+        self.assertEqual(summary['OBJECT'], 'HALLEY')
+        self.assertNotIn('OBSERVER', summary)
+
+    def test_end_lookalikes_do_not_terminate_incomplete_header(self):
+        for lookalike in ('ENDTIME', 'END1', 'END     = 2', ' END', 'end'):
+            with self.subTest(lookalike=lookalike):
+                header = 'SIMPLE  =                    T'.ljust(80) + lookalike.ljust(80)
+                stream = BytesIO(header.ljust(2880).encode('ascii'))
+                with self.assertRaisesRegex(ValueError, 'no END card found'):
+                    read_fits_header_stream(stream)

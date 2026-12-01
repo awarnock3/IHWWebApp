@@ -6,7 +6,6 @@ from datetime import date, datetime, timezone
 from io import StringIO
 from pathlib import Path
 
-from django.conf import settings
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.http import FileResponse, HttpResponse, QueryDict, StreamingHttpResponse
@@ -26,16 +25,11 @@ from rest_framework.request import clone_request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.archive_utils import (
-    find_fits_header_file,
-    find_pds_label_file,
-    is_archive_available,
-)
-from core.archive_files import open_catalog_file
+from core.archive_files import open_archive_sidecar, open_catalog_file
 from core.fits_utils import (
     format_header_for_display,
     get_header_summary,
-    read_fits_header,
+    read_fits_header_stream,
 )
 from core.models import (
     ApxIhwObscodes, IdxMetaCommon, IhwEphemeris, IhwFileFilepath, IhwFiles,
@@ -673,13 +667,18 @@ class ObservationListView(ObservationSelectionMixin, ListAPIView):
     serializer_class = ObservationSummarySerializer
     renderer_classes = (JSONRenderer, BrowsableAPIRenderer, CSVRenderer)
 
+    def handle_exception(self, exc):
+        response = super().handle_exception(exc)
+        if isinstance(getattr(self.request, 'accepted_renderer', None), CSVRenderer):
+            self.request.accepted_renderer = JSONRenderer()
+            self.request.accepted_media_type = 'application/json'
+        return response
+
     def list(self, request, *args, **kwargs):
         if request.accepted_renderer.format != 'csv':
             return super().list(request, *args, **kwargs)
         for field in ('fields', 'expand'):
             if field in request.query_params:
-                request.accepted_renderer = JSONRenderer()
-                request.accepted_media_type = 'application/json'
                 raise serializers.ValidationError({
                     field: 'CSV exports use the fixed columns documented by the API.',
                 })
@@ -815,19 +814,15 @@ def get_file_backed_observation(pk):
     return get_object_or_404(get_observation_queryset(), pk=pk)
 
 
-def get_observation_archive_sidecar(observation, finder, description):
-    if not is_archive_available():
+def get_observation_archive_sidecar(observation, extensions, description):
+    status, opened, filename = open_archive_sidecar(
+        observation.idxfileid, observation.idxfileid.get_relative_path(), extensions,
+    )
+    if status == 'unknown':
         raise ArchiveUnavailable()
-
-    relative_path = observation.idxfileid.get_relative_path()
-    if not relative_path:
-        raise NotFound('Archive file path was not found.')
-
-    base_path = Path(settings.IHW_ARCHIVE_ROOT) / relative_path
-    sidecar_path = finder(str(base_path.with_suffix('')))
-    if not sidecar_path:
+    if status == 'missing':
         raise NotFound(f'{description} file was not found.')
-    return Path(sidecar_path)
+    return opened, filename
 
 
 class ObservationMetadataView(APIView):
@@ -874,13 +869,14 @@ class ArchiveSidecarView(APIView):
 class ObservationFitsHeaderView(ArchiveSidecarView):
     def get(self, request, pk):
         observation = get_file_backed_observation(pk)
-        fits_path = get_observation_archive_sidecar(
+        fits_file, filename = get_observation_archive_sidecar(
             observation,
-            find_fits_header_file,
+            ('.fit', '.fits', '.hdr'),
             'FITS header',
         )
         try:
-            cards = read_fits_header(fits_path)
+            with fits_file:
+                cards = read_fits_header_stream(fits_file)
         except (OSError, ValueError) as exc:
             raise ArchiveUnavailable('FITS header file could not be read.') from exc
 
@@ -889,7 +885,7 @@ class ObservationFitsHeaderView(ArchiveSidecarView):
 
         return Response({
             'observation_id': observation.pk,
-            'file': fits_path.name,
+            'file': filename,
             'total_cards': len(cards),
             'cards': format_header_for_display(cards),
             'summary': get_header_summary(cards),
@@ -899,13 +895,14 @@ class ObservationFitsHeaderView(ArchiveSidecarView):
 class ObservationPdsLabelView(ArchiveSidecarView):
     def get(self, request, pk):
         observation = get_file_backed_observation(pk)
-        label_path = get_observation_archive_sidecar(
+        label_file, filename = get_observation_archive_sidecar(
             observation,
-            find_pds_label_file,
+            ('.lbl',),
             'PDS label',
         )
         try:
-            label_text = label_path.read_text(encoding='ascii', errors='replace')
+            with label_file:
+                label_text = label_file.read().decode('ascii', errors='replace')
         except OSError as exc:
             raise ArchiveUnavailable('PDS label file could not be read.') from exc
 
@@ -914,7 +911,7 @@ class ObservationPdsLabelView(ArchiveSidecarView):
 
         return Response({
             'observation_id': observation.pk,
-            'file': label_path.name,
+            'file': filename,
             'total_lines': len(label_text.splitlines()),
             'text': label_text,
         })

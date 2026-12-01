@@ -3366,14 +3366,14 @@
               "boolean",
               "null"
             ],
-            "description": "Null when the archive is unavailable."
+            "description": "Null when the sidecar cannot be safely checked or the archive is unavailable."
           },
           "has_pds_label": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "Null when the archive is unavailable."
+            "description": "Null when the sidecar cannot be safely checked or the archive is unavailable."
           }
         }
       },

@@ -155,7 +155,10 @@ Dates use `YYYY-MM-DD`; solar distances are in astronomical units. `ordering`
 accepts `date_obs`, `-date_obs`, `observer`, or `-observer`. Observation
 responses support `expand=metadata,ephemeris,file` for related information.
 Metadata, ephemeris, and archive sidecars may not exist for every record; the
-sidecars additionally require access to the archive.
+sidecars additionally require access to the archive. Sidecar requests return
+503 when a catalog path cannot be safely accessed. File response flags
+`has_fits_header` and `has_pds_label` are `null` when the sidecar cannot be
+safely checked.
 
 ### Independent archive files
 

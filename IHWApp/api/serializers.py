@@ -1,16 +1,10 @@
-from django.conf import settings
 from django.urls import reverse
-from pathlib import Path
 import math
 import re
 from rest_framework import serializers
 
-from core.archive_utils import (
-    find_fits_header_file,
-    find_pds_label_file,
-    is_archive_available,
-)
-from core.archive_files import open_catalog_file
+from core.archive_utils import is_archive_available
+from core.archive_files import open_archive_sidecar, open_catalog_file
 from core.models import (
     ApxIhwObscodes,
     IdxMetaCommon,
@@ -404,24 +398,23 @@ class ArchiveFileSerializer(serializers.ModelSerializer):
             return self.context['expanded_file_paths'].get(archive_file.pk)
         return archive_file.get_relative_path()
 
-    def _find_archive_file(self, archive_file, finder):
-        if not is_archive_available():
-            return None
-        relative_path = self.get_path(archive_file)
-        if not relative_path:
+    def _find_archive_file(self, archive_file, extensions):
+        status, opened, _ = open_archive_sidecar(archive_file, self.get_path(archive_file), extensions)
+        if opened is not None:
+            opened.close()
+            return True
+        if status == 'missing':
             return False
-
-        base_path = Path(settings.IHW_ARCHIVE_ROOT) / relative_path
-        return finder(str(base_path.with_suffix(''))) is not None
+        return None
 
     def get_archive_available(self, archive_file):
         return is_archive_available()
 
     def get_has_fits_header(self, archive_file):
-        return self._find_archive_file(archive_file, find_fits_header_file)
+        return self._find_archive_file(archive_file, ('.fit', '.fits', '.hdr'))
 
     def get_has_pds_label(self, archive_file):
-        return self._find_archive_file(archive_file, find_pds_label_file)
+        return self._find_archive_file(archive_file, ('.lbl',))
 
 
 class FileCatalogSerializer(serializers.ModelSerializer):

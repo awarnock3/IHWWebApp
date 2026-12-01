@@ -10,6 +10,10 @@ Supports both:
 """
 
 
+def _is_end_card(card):
+    return card.rstrip(' ') == 'END'
+
+
 def read_fits_header(file_path):
     """
     Read FITS header cards from a FITS file or separate .hdr header file.
@@ -27,38 +31,34 @@ def read_fits_header(file_path):
         IOError: If file cannot be read
         ValueError: If file doesn't appear to be a valid FITS file/header
     """
+    with open(file_path, 'rb') as f:
+        return read_fits_header_stream(f)
+
+
+def read_fits_header_stream(f):
+    """Read FITS cards from an already-open binary stream."""
     cards = []
-    
+
     try:
-        with open(file_path, 'rb') as f:
-            # FITS headers are in 2880-byte blocks
-            # Each card is 80 bytes
-            block_num = 0
-            while True:
-                block = f.read(2880)
-                if not block or len(block) < 2880:
-                    break
-                
-                block_num += 1
-                
-                # Extract 80-byte cards from this block
-                for i in range(0, 2880, 80):
-                    card = block[i:i+80].decode('ascii', errors='replace')
-                    cards.append(card)
-                    
-                    # Check if this is the END card
-                    if card.startswith('END'):
-                        # Validate it's a FITS file (should have SIMPLE = T at start)
-                        if not cards[0].startswith('SIMPLE'):
-                            raise ValueError("File does not appear to be a valid FITS file")
-                        return cards
-            
-            # If we get here, no END card was found
-            if cards:
-                raise ValueError("FITS file appears incomplete (no END card found)")
-            else:
-                raise ValueError("File appears to be empty or not a FITS file")
-                
+        # FITS headers are in 2880-byte blocks of 80-byte cards.
+        while True:
+            block = f.read(2880)
+            if not block or len(block) < 2880:
+                break
+
+            for i in range(0, 2880, 80):
+                card = block[i:i+80].decode('ascii', errors='replace')
+                cards.append(card)
+
+                if _is_end_card(card):
+                    if not cards[0].startswith('SIMPLE'):
+                        raise ValueError("File does not appear to be a valid FITS file")
+                    return cards
+
+        if cards:
+            raise ValueError("FITS file appears incomplete (no END card found)")
+        raise ValueError("File appears to be empty or not a FITS file")
+
     except UnicodeDecodeError as e:
         raise ValueError(f"File contains invalid ASCII in header: {e}")
 
@@ -95,7 +95,7 @@ def get_header_summary(cards):
     summary = {}
     
     for card in cards:
-        if card.startswith('END'):
+        if _is_end_card(card):
             break
             
         # Parse key=value cards
@@ -104,15 +104,23 @@ def get_header_summary(cards):
             key = parts[0].strip()
             value_comment = parts[1]
             
-            # Extract value (before comment if present)
-            if '/' in value_comment:
-                value = value_comment.split('/', 1)[0].strip()
-            else:
-                value = value_comment.strip()
-            
-            # Remove quotes from string values
-            if value.startswith("'") and "'" in value[1:]:
-                value = value.strip("'").strip()
+            in_quotes = False
+            quoted_value = value_comment.lstrip().startswith("'")
+            i = 0
+            while i < len(value_comment):
+                char = value_comment[i]
+                if char == "'" and quoted_value:
+                    if in_quotes and value_comment[i:i+2] == "''":
+                        i += 2
+                        continue
+                    in_quotes = not in_quotes
+                elif char == '/' and not in_quotes:
+                    break
+                i += 1
+            value = value_comment[:i].strip()
+
+            if not in_quotes and len(value) >= 2 and value[0] == value[-1] == "'":
+                value = value[1:-1].replace("''", "'").strip()
             
             summary[key] = value
     

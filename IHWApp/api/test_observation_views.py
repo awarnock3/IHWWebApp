@@ -1,9 +1,12 @@
 import csv
+import errno
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import skipUnless
+from unittest.mock import patch
 
 from django.db import connection
 from django.core.cache import cache
@@ -1046,6 +1049,30 @@ class ObservationAPITests(TransactionTestCase):
                 self.assertEqual(response['Content-Type'], 'application/json')
                 self.assertEqual(response.json()['error']['code'], 'invalid_parameter')
 
+    def test_csv_export_validation_errors_are_json(self):
+        cases = (
+            ({'limit': '0'}, 'limit'),
+            ({'file_id': 'not-a-number'}, 'file_id'),
+            ({'min_decl': '20', 'max_decl': '10'}, 'min_decl'),
+        )
+        for parameters, field in cases:
+            with self.subTest(parameters=parameters):
+                response = self.client.get(
+                    '/api/v1/observations/', parameters, HTTP_ACCEPT='text/csv',
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response['Content-Type'], 'application/json')
+                error = response.json()['error']
+                self.assertEqual(error['code'], 'invalid_parameter')
+                self.assertEqual(error['status'], 400)
+                self.assertIn(field, error['message'])
+
+    def test_csv_export_method_errors_are_json(self):
+        response = self.client.post('/api/v1/observations/', HTTP_ACCEPT='text/csv')
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(response['Content-Type'], 'application/json')
+        self.assertEqual(response.json()['error']['status'], 405)
+
     def test_observation_fields_project_list_and_detail(self):
         cases = (
             ('/api/v1/observations/?fields=observer', '/observations/', True),
@@ -1679,6 +1706,172 @@ class ObservationAPITests(TransactionTestCase):
         self.assertTrue(response.json()['has_fits_header'])
         self.assertTrue(response.json()['has_pds_label'])
 
+    def test_html_file_viewer_reads_valid_primary_path(self):
+        with TemporaryDirectory() as root:
+            path = self.create_archive_record_path(root).with_suffix('.fit')
+            path.write_bytes(b'First line\r\nSecond line\xff')
+            for archive_root in (root, f'{root}/'):
+                with self.subTest(archive_root=archive_root):
+                    with override_settings(IHW_ARCHIVE_ROOT=archive_root):
+                        response = self.client.get(f'/file/{self.archive_file.pk}/')
+                    self.assertContains(response, 'First line')
+                    self.assertEqual(response.context['file_content'], 'First line\nSecond line\ufffd')
+                    self.assertEqual(response.context['total_lines'], 2)
+                    self.assertContains(response, '$ARCHIVE_ROOT/records/observation.fit')
+                    self.assertNotContains(response, root)
+
+    def test_html_file_viewer_rejects_unsafe_catalog_paths(self):
+        directory = IhwFilepath.objects.create(dirpath='placeholder')
+        IhwFileFilepath.objects.create(fileid=self.archive_file, filepathid=directory)
+        with TemporaryDirectory() as temp:
+            root = Path(temp) / 'archive'
+            outside = Path(temp) / 'outside'
+            root.mkdir()
+            outside.mkdir()
+            (outside / 'observation.fit').write_text('OUTSIDE SECRET')
+            (root / 'linked').symlink_to(outside, target_is_directory=True)
+            final = root / 'final'
+            final.mkdir()
+            (final / 'observation.fit').symlink_to(outside / 'observation.fit')
+            irregular = root / 'irregular'
+            irregular.mkdir()
+            (irregular / 'observation.fit').mkdir()
+            with override_settings(IHW_ARCHIVE_ROOT=f'{root}/'):
+                for path in ('../outside', str(outside), 'linked', 'final', 'irregular'):
+                    with self.subTest(path=path):
+                        directory.dirpath = path
+                        directory.save(update_fields=['dirpath'])
+                        response = self.client.get(f'/file/{self.archive_file.pk}/')
+                        self.assertEqual(response.status_code, 404)
+                        self.assertNotContains(response, 'OUTSIDE SECRET', status_code=404)
+
+    def test_html_file_viewer_rejects_unsafe_filename(self):
+        directory = IhwFilepath.objects.create(dirpath='records')
+        IhwFileFilepath.objects.create(fileid=self.archive_file, filepathid=directory)
+        with TemporaryDirectory() as temp:
+            root = Path(temp) / 'archive'
+            (root / 'records').mkdir(parents=True)
+            (root / 'secret.txt').write_text('OUTSIDE SECRET')
+            self.archive_file.filename = '../secret.txt'
+            self.archive_file.save(update_fields=['filename'])
+            with override_settings(IHW_ARCHIVE_ROOT=f'{root}/'):
+                response = self.client.get(f'/file/{self.archive_file.pk}/')
+            self.assertEqual(response.status_code, 404)
+            self.assertNotContains(response, 'OUTSIDE SECRET', status_code=404)
+
+    def test_sidecars_reject_paths_outside_archive_and_non_regular_files(self):
+        directory = IhwFilepath.objects.create(dirpath='placeholder')
+        IhwFileFilepath.objects.create(fileid=self.archive_file, filepathid=directory)
+        fits_content = ''.join([
+            'SIMPLE  =                    T'.ljust(80),
+            "OBJECT  = 'OUTSIDE'".ljust(80),
+            'END'.ljust(80),
+        ]).ljust(2880).encode('ascii')
+        with TemporaryDirectory() as temp:
+            root = Path(temp) / 'archive'
+            outside = Path(temp) / 'outside'
+            root.mkdir()
+            outside.mkdir()
+            (outside / 'observation.fit').write_bytes(fits_content)
+            (outside / 'observation.lbl').write_text('OUTSIDE', encoding='ascii')
+            (root / 'linked').symlink_to(outside, target_is_directory=True)
+            final = root / 'final'
+            final.mkdir()
+            for suffix in ('.fit', '.lbl'):
+                (final / f'observation{suffix}').symlink_to(outside / f'observation{suffix}')
+            irregular = root / 'irregular'
+            irregular.mkdir()
+            for suffix in ('.fit', '.lbl'):
+                (irregular / f'observation{suffix}').mkdir()
+
+            with override_settings(IHW_ARCHIVE_ROOT=f'{root}/'):
+                for path in ('../outside', str(outside), 'linked', 'final', 'irregular'):
+                    directory.dirpath = path
+                    directory.save(update_fields=['dirpath'])
+                    with self.subTest(path=path, check='flags'):
+                        detail = self.client.get(f'/api/v1/observations/{self.observation.pk}/file/')
+                        self.assertEqual(detail.status_code, 200)
+                        self.assertIsNone(detail.json()['has_fits_header'])
+                        self.assertIsNone(detail.json()['has_pds_label'])
+                        expanded = self.client.get(
+                            f'/api/v1/observations/{self.observation.pk}/', {'expand': 'file'},
+                        ).json()['file']
+                        self.assertIsNone(expanded['has_fits_header'])
+                        self.assertIsNone(expanded['has_pds_label'])
+                        html_detail = self.client.get(f'/search/observation/{self.observation.pk}/')
+                        self.assertEqual(html_detail.status_code, 200)
+                        self.assertFalse(html_detail.context['has_fits'])
+                        self.assertFalse(html_detail.context['has_pds_label'])
+                    for endpoint in ('fits-header', 'pds-label'):
+                        with self.subTest(path=path, endpoint=endpoint, interface='api'):
+                            api = self.client.get(f'/api/v1/observations/{self.observation.pk}/{endpoint}/')
+                            self.assertEqual(api.status_code, 503)
+                            self.assertEqual(api.json()['error']['code'], 'archive_unavailable')
+                        with self.subTest(path=path, endpoint=endpoint, interface='html'):
+                            html = self.client.get(f'/search/observation/{self.observation.pk}/{endpoint}/')
+                            self.assertNotEqual(html.status_code, 200)
+                            self.assertNotContains(html, 'OUTSIDE', status_code=html.status_code)
+
+    def test_sidecar_extension_priority_and_html_content(self):
+        cards = [
+            'SIMPLE  =                    T'.ljust(80),
+            "OBJECT  = 'HALLEY'".ljust(80),
+            'END'.ljust(80),
+        ]
+        with TemporaryDirectory() as root:
+            base = self.create_archive_record_path(root)
+            for suffix in ('.fit', '.fits', '.hdr'):
+                base.with_suffix(suffix).write_bytes(''.join(cards).ljust(2880).encode('ascii'))
+            base.with_suffix('.lbl').write_text('TARGET_NAME = HALLEY\n', encoding='ascii')
+            with override_settings(IHW_ARCHIVE_ROOT=root):
+                html_fits = self.client.get(f'/search/observation/{self.observation.pk}/fits-header/')
+                self.assertContains(html_fits, 'HALLEY')
+                for suffix in ('.fit', '.fits', '.hdr'):
+                    response = self.client.get(f'/api/v1/observations/{self.observation.pk}/fits-header/')
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json()['file'], f'observation{suffix}')
+                    base.with_suffix(suffix).unlink()
+                html_label = self.client.get(f'/search/observation/{self.observation.pk}/pds-label/')
+                self.assertContains(html_label, 'TARGET_NAME = HALLEY')
+
+    def test_sidecars_reject_catalog_filenames_with_path_components(self):
+        with TemporaryDirectory() as root:
+            path = self.create_archive_record_path(root)
+            path.with_suffix('.lbl').write_text('UNSAFE', encoding='ascii')
+            self.archive_file.filename = '../../outside/observation.fit'
+            self.archive_file.save(update_fields=['filename'])
+            with override_settings(IHW_ARCHIVE_ROOT=root):
+                response = self.client.get(f'/api/v1/observations/{self.observation.pk}/pds-label/')
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.json()['error']['code'], 'archive_unavailable')
+                self.assertNotContains(response, 'UNSAFE', status_code=503)
+
+    @skipUnless(Path('/proc/self/fd').is_dir(), 'requires Linux file descriptor inspection')
+    def test_sidecar_requests_close_descriptors_on_success_and_missing(self):
+        cards = ['SIMPLE  =                    T'.ljust(80), 'END'.ljust(80)]
+        with TemporaryDirectory() as root:
+            path = self.create_archive_record_path(root)
+            path.with_suffix('.fit').write_bytes(''.join(cards).ljust(2880).encode('ascii'))
+            with override_settings(IHW_ARCHIVE_ROOT=root):
+                fits_url = f'/api/v1/observations/{self.observation.pk}/fits-header/'
+                label_url = f'/api/v1/observations/{self.observation.pk}/pds-label/'
+                self.assertEqual(self.client.get(fits_url).status_code, 200)
+                self.assertEqual(self.client.get(label_url).status_code, 404)
+                before = len(list(Path('/proc/self/fd').iterdir()))
+                for _ in range(10):
+                    self.assertEqual(self.client.get(fits_url).status_code, 200)
+                    self.assertEqual(self.client.get(label_url).status_code, 404)
+                self.assertEqual(len(list(Path('/proc/self/fd').iterdir())), before)
+
+    def test_sidecar_handles_descriptor_exhaustion_as_unavailable(self):
+        with TemporaryDirectory() as root:
+            self.create_archive_record_path(root)
+            with override_settings(IHW_ARCHIVE_ROOT=root):
+                with patch('core.archive_files.os.dup', side_effect=OSError(errno.EMFILE, 'too many open files')):
+                    response = self.client.get(f'/api/v1/observations/{self.observation.pk}/fits-header/')
+                    self.assertEqual(response.status_code, 503)
+                    self.assertEqual(response.json()['error']['code'], 'archive_unavailable')
+
     def test_fits_header_returns_json_and_plain_text(self):
         cards = [
             'SIMPLE  =                    T'.ljust(80),
@@ -1714,6 +1907,52 @@ class ObservationAPITests(TransactionTestCase):
             text_response.content.decode('utf-8').splitlines(),
             cards,
         )
+
+    def test_fits_header_api_preserves_cards_before_exact_end(self):
+        cards = [
+            'SIMPLE  =                    T'.ljust(80),
+            "ENDTIME = '12:00'".ljust(80),
+            "OBJECT  = 'HALLEY'".ljust(80),
+            'END'.ljust(80),
+        ]
+        with TemporaryDirectory() as archive_root:
+            path = self.create_archive_record_path(archive_root).with_suffix('.fit')
+            path.write_bytes(''.join(cards).ljust(2880).encode('ascii'))
+            with override_settings(IHW_ARCHIVE_ROOT=archive_root):
+                url = f'/api/v1/observations/{self.observation.pk}/fits-header/'
+                response = assert_matches_contract(self, url, '/observations/{id}/fits-header/', 200)
+                text = self.client.get(url, HTTP_ACCEPT='text/plain')
+
+        self.assertEqual(response.json()['total_cards'], 4)
+        self.assertEqual(response.json()['summary']['OBJECT'], 'HALLEY')
+        self.assertEqual([card['text'] for card in response.json()['cards']],
+                         [card.rstrip() for card in cards])
+        self.assertEqual(text.status_code, 200)
+        self.assertEqual(text.content.decode('utf-8').splitlines(), cards)
+
+    def test_fits_header_api_parses_quoted_values_without_changing_cards(self):
+        cards = [
+            'SIMPLE  =                    T'.ljust(80),
+            "OBJECT  = '1P/Halley' / comet".ljust(80),
+            "OBSERVER= 'O''Brien / team' / comment".ljust(80),
+            'BITPIX  = 16 / comment'.ljust(80),
+            'END'.ljust(80),
+        ]
+        with TemporaryDirectory() as archive_root:
+            path = self.create_archive_record_path(archive_root).with_suffix('.fit')
+            path.write_bytes(''.join(cards).ljust(2880).encode('ascii'))
+            with override_settings(IHW_ARCHIVE_ROOT=archive_root):
+                url = f'/api/v1/observations/{self.observation.pk}/fits-header/'
+                response = assert_matches_contract(self, url, '/observations/{id}/fits-header/', 200)
+                text = self.client.get(url, HTTP_ACCEPT='text/plain')
+
+        self.assertEqual(response.json()['summary']['OBJECT'], '1P/Halley')
+        self.assertEqual(response.json()['summary']['OBSERVER'], "O'Brien / team")
+        self.assertEqual(response.json()['summary']['BITPIX'], '16')
+        self.assertEqual([card['text'] for card in response.json()['cards']],
+                         [card.rstrip() for card in cards])
+        self.assertEqual(text.status_code, 200)
+        self.assertEqual(text.content.decode('utf-8').splitlines(), cards)
 
     def test_pds_label_returns_json_and_plain_text(self):
         label = 'PDS_VERSION_ID = PDS3\nTARGET_NAME = HALLEY\nEND\n'

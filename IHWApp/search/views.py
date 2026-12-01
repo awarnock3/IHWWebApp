@@ -2,7 +2,7 @@
 Search views for IHW archive
 """
 from pathlib import Path
-import os
+from io import TextIOWrapper
 from django.views.generic import FormView, ListView, DetailView, TemplateView
 from django.conf import settings
 from django.db.models import Q
@@ -11,8 +11,9 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from core.models import IdxMetaCommon, IhwFiles, IhwFileFilepath, IhwFilepath
 from core.observation_queries import get_observation_queryset
-from core.fits_utils import read_fits_header, format_header_for_display, get_header_summary
-from core.archive_utils import is_archive_available, find_fits_header_file, find_pds_label_file
+from core.fits_utils import read_fits_header_stream, format_header_for_display, get_header_summary
+from core.archive_utils import is_archive_available
+from core.archive_files import open_archive_file, open_archive_sidecar
 from .forms import ObservationSearchForm
 from datetime import datetime
 
@@ -348,11 +349,15 @@ class ObservationDetailView(DetailView):
             context['file_paths'] = self.object.idxfileid.get_file_paths()
             
             # Check if FITS or PDS label files exist
-            full_path = self.object.idxfileid.get_full_path()
-            if full_path:
-                base_path = os.path.splitext(full_path)[0]
-                context['has_fits'] = find_fits_header_file(base_path) is not None
-                context['has_pds_label'] = find_pds_label_file(base_path) is not None
+            relative_path = self.object.idxfileid.get_relative_path()
+            for key, extensions in (
+                ('has_fits', ('.fit', '.fits', '.hdr')),
+                ('has_pds_label', ('.lbl',)),
+            ):
+                status, opened, _ = open_archive_sidecar(self.object.idxfileid, relative_path, extensions)
+                if opened is not None:
+                    opened.close()
+                context[key] = status == 'available'
         
         # Fetch discipline-specific metadata and categorize
         metadata_obj = get_discipline_metadata(self.object)
@@ -394,27 +399,25 @@ class FitsHeaderView(TemplateView):
             raise Http404("No file associated with this observation")
         
         # Find FITS header file (.fit, .fits, or .hdr)
-        full_path = observation.idxfileid.get_full_path()
-        if not full_path:
-            raise Http404("File path not found")
-        
-        base_path = os.path.splitext(full_path)[0]
-        fits_path = find_fits_header_file(base_path)
-        
-        if not fits_path:
+        status, fits_file, filename = open_archive_sidecar(
+            observation.idxfileid, observation.idxfileid.get_relative_path(),
+            ('.fit', '.fits', '.hdr'),
+        )
+        if status != 'available':
             raise Http404("FITS header file not found (.fit, .fits, or .hdr)")
         
         # Read FITS header
         try:
-            cards = read_fits_header(fits_path)
+            with fits_file:
+                cards = read_fits_header_stream(fits_file)
             context['header_cards'] = format_header_for_display(cards)
             context['header_summary'] = get_header_summary(cards)
             context['total_cards'] = len(cards)
-        except Exception as e:
+        except (OSError, ValueError) as e:
             raise Http404(f"Error reading FITS header: {e}")
         
         context['observation'] = observation
-        context['fits_filename'] = os.path.basename(fits_path)
+        context['fits_filename'] = filename
         
         return context
 
@@ -440,20 +443,16 @@ class PdsLabelView(TemplateView):
             raise Http404("No file associated with this observation")
         
         # Find PDS label file
-        full_path = observation.idxfileid.get_full_path()
-        if not full_path:
-            raise Http404("File path not found")
-        
-        base_path = os.path.splitext(full_path)[0]
-        label_path = find_pds_label_file(base_path)
-        
-        if not label_path:
+        status, label_file, filename = open_archive_sidecar(
+            observation.idxfileid, observation.idxfileid.get_relative_path(), ('.lbl',),
+        )
+        if status != 'available':
             raise Http404("PDS label file not found (.lbl)")
         
         # Read PDS label
         try:
-            with open(label_path, 'r', encoding='ascii', errors='replace') as f:
-                label_content = f.read()
+            with label_file:
+                label_content = label_file.read().decode('ascii', errors='replace')
                 
             # Split into lines for display with line numbers
             lines = label_content.split('\n')
@@ -461,11 +460,11 @@ class PdsLabelView(TemplateView):
                 {'line_num': i + 1, 'text': line}
                 for i, line in enumerate(lines)
             ]
-        except Exception as e:
+        except OSError as e:
             raise Http404(f"Error reading PDS label: {e}")
         
         context['observation'] = observation
-        context['label_filename'] = os.path.basename(label_path)
+        context['label_filename'] = filename
         context['total_lines'] = len(lines)
         
         return context
@@ -583,29 +582,29 @@ class FileViewerView(TemplateView):
         except IhwFiles.DoesNotExist:
             raise Http404("File not found")
         
-        # Get full path
-        full_path = file_obj.get_full_path()
-        if not full_path or not os.path.exists(full_path):
+        primary_path = file_obj.get_primary_path()
+        if not primary_path:
             raise Http404("File not found in archive")
-        
+
+        status, opened = open_archive_file(file_obj, primary_path.dirpath)
+        if status != 'available':
+            raise Http404("File not found in archive")
+
         try:
-            file_data = read_text_file(full_path)
-        except Exception as e:
-            raise Http404(f"Error reading file: {e}")
+            with opened, TextIOWrapper(opened, encoding='utf-8', errors='replace') as handle:
+                content = handle.read()
+        except OSError as exc:
+            raise Http404("Error reading file") from exc
 
         context['file'] = file_obj
-        context['filename'] = os.path.basename(full_path)
+        context['filename'] = file_obj.filename
         context['full_path_display'] = build_display_path(
             '$ARCHIVE_ROOT',
-            file_obj.get_relative_path(),
+            f'{primary_path.dirpath}/{file_obj.filename}',
         )
-        context['is_binary'] = file_data['is_binary']
-
-        if file_data['is_binary']:
-            context['binary_preview'] = file_data['binary_preview']
-        else:
-            context['file_content'] = file_data['content']
-            context['total_lines'] = file_data['total_lines']
+        context['is_binary'] = False
+        context['file_content'] = content
+        context['total_lines'] = len(content.split('\n'))
 
         return context
 
