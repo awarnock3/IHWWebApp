@@ -374,7 +374,7 @@
           "Observations"
         ],
         "summary": "Search observations",
-        "description": "Lists observations with an associated archive file. File-less observations\nare not exposed by the API. Send `Accept: text/csv` to stream all matching\nrows as an `observations.csv` attachment; in that representation `limit`\nand `offset` are ignored, while `fields` and `expand` return `400` because\nCSV columns are fixed. Text cells that could be interpreted as spreadsheet\nformulas are prefixed with an apostrophe.\nPosition bounds match an observation if any Halley ephemeris row for its\nUTC date satisfies all supplied position bounds. They are predicted comet\npositions, not measured astrometric positions. Expanded ephemeris selects\nthe first matching row when position bounds are supplied. The separate\nsolar_distance field still comes from the first daily ephemeris row.\nAstrometric filters match only ASTR or ASTROM file-backed observations and\nrequire one astrometry metadata row to satisfy all supplied astrometric\nfilters.\n",
+        "description": "Lists observations with an associated archive file. File-less observations\nare not exposed by the API. Send `Accept: text/csv` to stream all matching\nrows as an `observations.csv` attachment; in that representation `limit`\nand `offset` are ignored, while `fields` and `expand` return `400` because\nCSV columns are fixed. Text cells that could be interpreted as spreadsheet\nformulas are prefixed with an apostrophe.\nPosition bounds match an observation if any Halley ephemeris row for its\nUTC date satisfies all supplied position bounds. They are predicted comet\npositions, not measured astrometric positions. Expanded ephemeris selects\nthe first matching row when position bounds are supplied. The separate\nsolar_distance field still comes from the first daily ephemeris row.\nAstrometric filters match only ASTR or ASTROM file-backed observations and\nrequire one astrometry metadata row to satisfy all supplied astrometric\nfilters.\nAmateur filters match only their named subnet. All filters for a subnet\nmust match one metadata row; filters for different subnets combine with\nAND. Missing metadata does not match.\nInfrared and spectroscopy filters likewise match their named subnets and\nrequire one metadata row to satisfy all filters for that subnet. Wavelength\nbounds select overlapping spectral intervals, including endpoints. Both\nstored endpoints must be present and ordered. Filters for different\nsubnets combine with AND.\nPhotometry and polarimetry filters require matching subnets and a single\nmetadata row for all filters of that subnet. Numeric flux and magnitude\nbounds exclude rows with nonblank limit flags; filter-only searches do not.\nLarge-scale and near-nucleus filters likewise require a matching subnet\nand one metadata row satisfying all filters for that subnet.\nMeteor shower filters require the matching radar or visual subnet. Radar\nshower and total echo count filters must match one radar metadata row.\nRadio filters require their matching subnet and one metadata row. Frequency\nbounds compare the stored center frequency, not spectral interval overlap;\nbandwidth bounds compare the stored bandwidth. Both use the schema's MHz\nunits, whose conversion from FITS Hz has not been verified.\n",
         "parameters": [
           {
             "$ref": "#/components/parameters/limit"
@@ -655,6 +655,614 @@
             "schema": {
               "type": "string",
               "maxLength": 1
+            }
+          },
+          {
+            "name": "amvis_min_magnitude",
+            "in": "query",
+            "description": "Inclusive minimum visual magnitude. Rows with a nonblank magnitude limit flag are excluded whenever magnitude bounds are supplied.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "amvis_max_magnitude",
+            "in": "query",
+            "description": "Inclusive maximum visual magnitude; must not be less than amvis_min_magnitude. Flagged limits are excluded.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "amvis_min_tail_length",
+            "in": "query",
+            "description": "Inclusive minimum primary visual tail length in degrees.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "amvis_max_tail_length",
+            "in": "query",
+            "description": "Inclusive maximum primary visual tail length in degrees; must not be less than amvis_min_tail_length.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "amdr_instrument",
+            "in": "query",
+            "description": "Case-insensitive exact drawing instrument type code, at most 4 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ampg_emulsion",
+            "in": "query",
+            "description": "Case-insensitive exact photographic emulsion, at most 14 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amsp_instrument",
+            "in": "query",
+            "description": "Case-insensitive exact amateur spectroscopy instrument code, at most 4 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "irim_filter",
+            "in": "query",
+            "description": "Case-insensitive exact IR imaging filter, at most 10 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "irph_type",
+            "in": "query",
+            "description": "Case-insensitive exact IR photometry type, at most 12 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "irsp_min_wavelength",
+            "in": "query",
+            "description": "Minimum wavelength of the requested interval in microns; matches IR spectra whose range overlaps the interval.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "irsp_max_wavelength",
+            "in": "query",
+            "description": "Maximum wavelength in microns; must not be less than irsp_min_wavelength.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "irsp_min_resolution",
+            "in": "query",
+            "description": "Inclusive minimum IR spectral resolution in microns.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "irsp_max_resolution",
+            "in": "query",
+            "description": "Inclusive maximum IR spectral resolution in microns; must not be less than irsp_min_resolution.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "spectra_min_wavelength",
+            "in": "query",
+            "description": "Minimum wavelength of the requested interval in angstroms; matches spectra whose range overlaps the interval.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "spectra_max_wavelength",
+            "in": "query",
+            "description": "Maximum wavelength in angstroms; must not be less than spectra_min_wavelength.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "spectra_min_resolution",
+            "in": "query",
+            "description": "Inclusive minimum stored spectral resolution in angstroms.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "spectra_max_resolution",
+            "in": "query",
+            "description": "Inclusive maximum stored spectral resolution in angstroms; must not be less than spectra_min_resolution.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "spectra_quality",
+            "in": "query",
+            "description": "Case-insensitive exact spectroscopy quality value, at most 10 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pflx_filter",
+            "in": "query",
+            "description": "Case-insensitive exact flux filter name, at most 10 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pflx_min_log_flux",
+            "in": "query",
+            "description": "Inclusive minimum log10 flux in erg/s/cm2/angstrom; excludes flagged limits.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "pflx_max_log_flux",
+            "in": "query",
+            "description": "Inclusive maximum log10 flux in erg/s/cm2/angstrom; excludes flagged limits and must not be less than pflx_min_log_flux.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "pmag_filter",
+            "in": "query",
+            "description": "Case-insensitive exact magnitude filter name, at most 4 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pmag_min_magnitude",
+            "in": "query",
+            "description": "Inclusive minimum magnitude; excludes flagged limits.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "pmag_max_magnitude",
+            "in": "query",
+            "description": "Inclusive maximum magnitude; excludes flagged limits and must not be less than pmag_min_magnitude.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "ppol_filter",
+            "in": "query",
+            "description": "Case-insensitive exact polarimetry filter name, at most 4 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ppol_min_polarization",
+            "in": "query",
+            "description": "Inclusive minimum stored polarization in percent.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "ppol_max_polarization",
+            "in": "query",
+            "description": "Inclusive maximum stored polarization in percent; must not be less than ppol_min_polarization.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "psto_filter",
+            "in": "query",
+            "description": "Case-insensitive exact Stokes filter name, at most 4 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lspn_filter",
+            "in": "query",
+            "description": "Case-insensitive exact large-scale filter name, at most 25 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lspn_detector",
+            "in": "query",
+            "description": "Case-insensitive exact large-scale detector, at most 32 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lspn_min_exposure",
+            "in": "query",
+            "description": "Inclusive minimum large-scale exposure duration in seconds.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "lspn_max_exposure",
+            "in": "query",
+            "description": "Inclusive maximum large-scale exposure in seconds; must not be less than lspn_min_exposure.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "lspn_data_quality",
+            "in": "query",
+            "description": "Case-insensitive exact large-scale quality value, at most 20 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nnsn_filter",
+            "in": "query",
+            "description": "Case-insensitive exact near-nucleus filter name, at most 25 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nnsn_min_exposure",
+            "in": "query",
+            "description": "Inclusive minimum near-nucleus exposure duration in seconds.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "nnsn_max_exposure",
+            "in": "query",
+            "description": "Inclusive maximum near-nucleus exposure in seconds; must not be less than nnsn_min_exposure.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "nnsn_data_quality",
+            "in": "query",
+            "description": "Case-insensitive exact near-nucleus quality value, at most 10 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "msnrdr_shower",
+            "in": "query",
+            "description": "Case-insensitive exact meteor radar shower name, at most 20 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "msnrdr_min_total_count",
+            "in": "query",
+            "description": "Inclusive minimum radar meteor echo count.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "msnrdr_max_total_count",
+            "in": "query",
+            "description": "Inclusive maximum radar meteor echo count; must not be less than msnrdr_min_total_count.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "msnvis_shower",
+            "in": "query",
+            "description": "Case-insensitive exact visual meteor shower name, at most 20 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rscn_min_frequency",
+            "in": "query",
+            "description": "Inclusive minimum RSCN center frequency in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rscn_max_frequency",
+            "in": "query",
+            "description": "Inclusive maximum RSCN center frequency in MHz; at least rscn_min_frequency.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rscn_min_bandwidth",
+            "in": "query",
+            "description": "Inclusive minimum RSCN bandwidth in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rscn_max_bandwidth",
+            "in": "query",
+            "description": "Inclusive maximum RSCN bandwidth in MHz; at least rscn_min_bandwidth.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rscn_data_type",
+            "in": "query",
+            "description": "Case-insensitive exact RSCN data type, at most 10 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rsoc_min_frequency",
+            "in": "query",
+            "description": "Inclusive minimum RSOC center frequency in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsoc_max_frequency",
+            "in": "query",
+            "description": "Inclusive maximum RSOC center frequency in MHz; at least rsoc_min_frequency.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsoc_min_bandwidth",
+            "in": "query",
+            "description": "Inclusive minimum RSOC bandwidth in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsoc_max_bandwidth",
+            "in": "query",
+            "description": "Inclusive maximum RSOC bandwidth in MHz; at least rsoc_min_bandwidth.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsoc_data_type",
+            "in": "query",
+            "description": "Case-insensitive exact RSOC data type, at most 10 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rsoh_min_frequency",
+            "in": "query",
+            "description": "Inclusive minimum RSOH center frequency in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsoh_max_frequency",
+            "in": "query",
+            "description": "Inclusive maximum RSOH center frequency in MHz; at least rsoh_min_frequency.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsoh_min_bandwidth",
+            "in": "query",
+            "description": "Inclusive minimum RSOH bandwidth in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsoh_max_bandwidth",
+            "in": "query",
+            "description": "Inclusive maximum RSOH bandwidth in MHz; at least rsoh_min_bandwidth.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsoh_data_type",
+            "in": "query",
+            "description": "Case-insensitive exact RSOH data type, at most 10 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rsrdr_min_frequency",
+            "in": "query",
+            "description": "Inclusive minimum RSRDR center frequency in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsrdr_max_frequency",
+            "in": "query",
+            "description": "Inclusive maximum RSRDR center frequency in MHz; at least rsrdr_min_frequency.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsrdr_min_bandwidth",
+            "in": "query",
+            "description": "Inclusive minimum RSRDR bandwidth in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsrdr_max_bandwidth",
+            "in": "query",
+            "description": "Inclusive maximum RSRDR bandwidth in MHz; at least rsrdr_min_bandwidth.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsrdr_data_type",
+            "in": "query",
+            "description": "Case-insensitive exact RSRDR data type, at most 10 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rssl_min_frequency",
+            "in": "query",
+            "description": "Inclusive minimum RSSL center frequency in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rssl_max_frequency",
+            "in": "query",
+            "description": "Inclusive maximum RSSL center frequency in MHz; at least rssl_min_frequency.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rssl_min_bandwidth",
+            "in": "query",
+            "description": "Inclusive minimum RSSL bandwidth in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rssl_max_bandwidth",
+            "in": "query",
+            "description": "Inclusive maximum RSSL bandwidth in MHz; at least rssl_min_bandwidth.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rssl_data_type",
+            "in": "query",
+            "description": "Case-insensitive exact RSSL data type, at most 10 characters after trimming.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rsuv_min_frequency",
+            "in": "query",
+            "description": "Inclusive minimum RSUV center frequency in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsuv_max_frequency",
+            "in": "query",
+            "description": "Inclusive maximum RSUV center frequency in MHz; at least rsuv_min_frequency.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsuv_min_bandwidth",
+            "in": "query",
+            "description": "Inclusive minimum RSUV bandwidth in MHz.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsuv_max_bandwidth",
+            "in": "query",
+            "description": "Inclusive maximum RSUV bandwidth in MHz; at least rsuv_min_bandwidth.",
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "rsuv_data_type",
+            "in": "query",
+            "description": "Case-insensitive exact RSUV data type, at most 10 characters after trimming.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2027,6 +2635,7 @@
                 "const": "GetObservations"
               },
               "parameters": {
+                "description": "String-encoded observation filters follow the GET observations contract. Radio frequency and bandwidth use the schema's MHz units; conversion from FITS Hz and live values have not been verified.",
                 "properties": {
                   "limit": {
                     "$ref": "#/components/schemas/LimitString"
@@ -2116,6 +2725,219 @@
                     "type": "string"
                   },
                   "astrom_image_quality": {
+                    "type": "string"
+                  },
+                  "amvis_min_magnitude": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "amvis_max_magnitude": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "amvis_min_tail_length": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "amvis_max_tail_length": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "amdr_instrument": {
+                    "type": "string"
+                  },
+                  "ampg_emulsion": {
+                    "type": "string"
+                  },
+                  "amsp_instrument": {
+                    "type": "string"
+                  },
+                  "irim_filter": {
+                    "type": "string"
+                  },
+                  "irph_type": {
+                    "type": "string"
+                  },
+                  "irsp_min_wavelength": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "irsp_max_wavelength": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "irsp_min_resolution": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "irsp_max_resolution": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "spectra_min_wavelength": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "spectra_max_wavelength": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "spectra_min_resolution": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "spectra_max_resolution": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "spectra_quality": {
+                    "type": "string"
+                  },
+                  "pflx_filter": {
+                    "type": "string"
+                  },
+                  "pflx_min_log_flux": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "pflx_max_log_flux": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "pmag_filter": {
+                    "type": "string"
+                  },
+                  "pmag_min_magnitude": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "pmag_max_magnitude": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "ppol_filter": {
+                    "type": "string"
+                  },
+                  "ppol_min_polarization": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "ppol_max_polarization": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "psto_filter": {
+                    "type": "string"
+                  },
+                  "lspn_filter": {
+                    "type": "string"
+                  },
+                  "lspn_detector": {
+                    "type": "string"
+                  },
+                  "lspn_min_exposure": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "lspn_max_exposure": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "lspn_data_quality": {
+                    "type": "string"
+                  },
+                  "nnsn_filter": {
+                    "type": "string"
+                  },
+                  "nnsn_min_exposure": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "nnsn_max_exposure": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "nnsn_data_quality": {
+                    "type": "string"
+                  },
+                  "msnrdr_shower": {
+                    "type": "string"
+                  },
+                  "msnrdr_min_total_count": {
+                    "$ref": "#/components/schemas/OffsetString"
+                  },
+                  "msnrdr_max_total_count": {
+                    "$ref": "#/components/schemas/OffsetString"
+                  },
+                  "msnvis_shower": {
+                    "type": "string"
+                  },
+                  "rscn_min_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rscn_max_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rscn_min_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rscn_max_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rscn_data_type": {
+                    "type": "string"
+                  },
+                  "rsoc_min_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsoc_max_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsoc_min_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsoc_max_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsoc_data_type": {
+                    "type": "string"
+                  },
+                  "rsoh_min_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsoh_max_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsoh_min_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsoh_max_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsoh_data_type": {
+                    "type": "string"
+                  },
+                  "rsrdr_min_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsrdr_max_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsrdr_min_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsrdr_max_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsrdr_data_type": {
+                    "type": "string"
+                  },
+                  "rssl_min_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rssl_max_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rssl_min_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rssl_max_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rssl_data_type": {
+                    "type": "string"
+                  },
+                  "rsuv_min_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsuv_max_frequency": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsuv_min_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsuv_max_bandwidth": {
+                    "$ref": "#/components/schemas/NumberString"
+                  },
+                  "rsuv_data_type": {
                     "type": "string"
                   }
                 },

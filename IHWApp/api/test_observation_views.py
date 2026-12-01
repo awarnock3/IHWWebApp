@@ -11,9 +11,30 @@ from django.test import RequestFactory, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
 from core.models import (
+    IdxMetaAmdr,
+    IdxMetaAmpg,
+    IdxMetaAmsp,
     IdxMetaAmvis,
     IdxMetaAstrom,
     IdxMetaCommon,
+    IdxMetaIrim,
+    IdxMetaIrph,
+    IdxMetaIrsp,
+    IdxMetaLspn,
+    IdxMetaMsnrdr,
+    IdxMetaMsnvis,
+    IdxMetaNnsn,
+    IdxMetaPflx,
+    IdxMetaPmag,
+    IdxMetaPpol,
+    IdxMetaPsto,
+    IdxMetaRscn,
+    IdxMetaRsoc,
+    IdxMetaRsoh,
+    IdxMetaRsrdr,
+    IdxMetaRssl,
+    IdxMetaRsuv,
+    IdxMetaSpectra,
     IhwEphemeris,
     IhwFileFilepath,
     IhwFiles,
@@ -35,8 +56,29 @@ class ObservationAPITests(TransactionTestCase):
         IhwFileFilepath,
         IhwEphemeris,
         IdxMetaCommon,
+        IdxMetaAmdr,
+        IdxMetaAmpg,
+        IdxMetaAmsp,
         IdxMetaAmvis,
         IdxMetaAstrom,
+        IdxMetaIrim,
+        IdxMetaIrph,
+        IdxMetaIrsp,
+        IdxMetaLspn,
+        IdxMetaMsnrdr,
+        IdxMetaMsnvis,
+        IdxMetaNnsn,
+        IdxMetaPflx,
+        IdxMetaPmag,
+        IdxMetaPpol,
+        IdxMetaPsto,
+        IdxMetaRscn,
+        IdxMetaRsoc,
+        IdxMetaRsoh,
+        IdxMetaRsrdr,
+        IdxMetaRssl,
+        IdxMetaRsuv,
+        IdxMetaSpectra,
     )
 
     @classmethod
@@ -55,8 +97,29 @@ class ObservationAPITests(TransactionTestCase):
 
     def setUp(self):
         cache.clear()
+        IdxMetaAmdr.objects.all().delete()
+        IdxMetaAmpg.objects.all().delete()
+        IdxMetaAmsp.objects.all().delete()
         IdxMetaAmvis.objects.all().delete()
         IdxMetaAstrom.objects.all().delete()
+        IdxMetaIrim.objects.all().delete()
+        IdxMetaIrph.objects.all().delete()
+        IdxMetaIrsp.objects.all().delete()
+        IdxMetaLspn.objects.all().delete()
+        IdxMetaMsnrdr.objects.all().delete()
+        IdxMetaMsnvis.objects.all().delete()
+        IdxMetaNnsn.objects.all().delete()
+        IdxMetaPflx.objects.all().delete()
+        IdxMetaPmag.objects.all().delete()
+        IdxMetaPpol.objects.all().delete()
+        IdxMetaPsto.objects.all().delete()
+        IdxMetaRscn.objects.all().delete()
+        IdxMetaRsoc.objects.all().delete()
+        IdxMetaRsoh.objects.all().delete()
+        IdxMetaRsrdr.objects.all().delete()
+        IdxMetaRssl.objects.all().delete()
+        IdxMetaRsuv.objects.all().delete()
+        IdxMetaSpectra.objects.all().delete()
         IdxMetaCommon.objects.all().delete()
         IhwEphemeris.objects.all().delete()
         IhwFileFilepath.objects.all().delete()
@@ -118,6 +181,18 @@ class ObservationAPITests(TransactionTestCase):
         record_directory = Path(archive_root) / 'records'
         record_directory.mkdir()
         return record_directory / 'observation'
+
+    def create_subnet_observation(self, code):
+        subnet = IhwSubnet.objects.create(subnet=code, subnet_name=code, discipline=self.network)
+        archive = IhwFiles.objects.create(
+            filename=f'{code}.fit', subnet=subnet, type='FITS',
+            arch_ver='1', digest=code, filesize=10,
+        )
+        return IdxMetaCommon.objects.create(
+            network=self.network, date_obs=self.observation.date_obs, net_num=2,
+            syscode='SYS', observer='Observer', note_flag=0,
+            object='Halley', idxfileid=archive, linenum=1,
+        )
 
     def test_list_exposes_only_file_backed_observations(self):
         response = self.client.get('/api/v1/observations/', HTTP_HOST='localhost')
@@ -265,6 +340,623 @@ class ObservationAPITests(TransactionTestCase):
             with self.subTest(params=params):
                 response = self.client.get('/api/v1/observations/', params)
                 self.assertEqual(response.status_code, 400)
+
+    def test_amateur_visual_filters_match_one_row_and_exclude_flagged_magnitudes(self):
+        IdxMetaAmvis.objects.create(
+            meta_common=self.observation, magnitude=7, tail_len=3, mag_gt='>',
+        )
+        IdxMetaAmvis.objects.create(
+            meta_common=self.observation, magnitude=7, tail_len=20, mag_gt=None,
+        )
+        params = {
+            'amvis_min_magnitude': '6', 'amvis_max_magnitude': '8',
+            'amvis_min_tail_length': '2', 'amvis_max_tail_length': '4',
+        }
+        response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 0)
+
+        visual = IdxMetaAmvis.objects.create(
+            meta_common=self.observation, magnitude=7, tail_len=3, mag_gt=' ',
+        )
+        response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual([x['id'] for x in response.json()['results']], [self.observation.pk])
+        post = self.client.post('/api/v1/evaluate/', {
+            'rule': 'GetObservations', 'parameters': params,
+        }, content_type='application/json')
+        self.assertEqual(post.status_code, 200)
+        self.assertEqual(post.json()['items'], response.json()['results'])
+        csv_response = self.client.get('/api/v1/observations/', params, HTTP_ACCEPT='text/csv')
+        rows = list(csv.DictReader(StringIO(b''.join(csv_response.streaming_content).decode())))
+        self.assertEqual([int(row['id']) for row in rows], [self.observation.pk])
+        visual.delete()
+        response = self.client.get('/api/v1/observations/', {'amvis_max_tail_length': '4'})
+        self.assertEqual(response.json()['count'], 1)
+
+    def test_amateur_filters_require_matching_subnet_and_metadata(self):
+        for code, model, field, value, parameter in (
+            ('AMDR', IdxMetaAmdr, 'instrument', 'TE', 'amdr_instrument'),
+            ('AMPG', IdxMetaAmpg, 'emulsion', 'Kodak', 'ampg_emulsion'),
+            ('AMSP', IdxMetaAmsp, 'instrument', 'SP', 'amsp_instrument'),
+        ):
+            with self.subTest(subnet=code):
+                subnet = IhwSubnet.objects.create(subnet=code, subnet_name=code, discipline=self.network)
+                archive = IhwFiles.objects.create(
+                    filename=f'{code}.fit', subnet=subnet, type='FITS',
+                    arch_ver='1', digest=code, filesize=10,
+                )
+                obs = IdxMetaCommon.objects.create(
+                    network=self.network, date_obs=self.observation.date_obs, net_num=2,
+                    syscode='SYS', observer='Observer', note_flag=0,
+                    object='Halley', idxfileid=archive, linenum=1,
+                )
+                model.objects.create(meta_common=obs, **{field: value})
+                model.objects.create(meta_common=self.observation, **{field: value})
+                params = {parameter: value.lower()}
+                response = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([x['id'] for x in response.json()['results']], [obs.pk])
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 200)
+                self.assertEqual(post.json()['items'], response.json()['results'])
+                self.assertEqual(self.client.get('/api/v1/observations/', {
+                    parameter: value.lower(), 'subnet': 'AMV',
+                }).json()['count'], 0)
+
+        response = self.client.get('/api/v1/observations/', {
+            'amdr_instrument': 'TE', 'ampg_emulsion': 'Kodak',
+        })
+        self.assertEqual(response.json()['count'], 0)
+
+    def test_amateur_filter_validation(self):
+        for params in (
+            {'amvis_min_magnitude': '8', 'amvis_max_magnitude': '6'},
+            {'amvis_min_tail_length': '5', 'amvis_max_tail_length': '4'},
+            {'amvis_min_tail_length': '-1'},
+            {'amvis_max_magnitude': 'nan'},
+            {'amdr_instrument': '12345'},
+            {'ampg_emulsion': 'x' * 15},
+            {'amsp_instrument': '12345'},
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get('/api/v1/observations/', params).status_code, 400)
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 400)
+
+    def test_amateur_visual_extreme_finite_bounds_do_not_error(self):
+        IdxMetaAmvis.objects.create(meta_common=self.observation, magnitude=7, tail_len=3)
+        for params, count in (
+            ({'amvis_min_magnitude': '1e100'}, 0),
+            ({'amvis_max_magnitude': '1e100'}, 1),
+            ({'amvis_max_magnitude': '-1e100'}, 0),
+            ({'amvis_max_tail_length': '1e100'}, 1),
+        ):
+            with self.subTest(params=params):
+                response = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['count'], count)
+
+    def test_amateur_visual_alias_missing_metadata_and_pagination(self):
+        self.subnet.subnet = 'AMVIS'
+        self.subnet.save()
+        IdxMetaAmvis.objects.create(meta_common=self.observation, magnitude=7, tail_len=3)
+        for number in range(5):
+            obs = IdxMetaCommon.objects.create(
+                network=self.network, date_obs=self.observation.date_obs, net_num=20 + number,
+                syscode='SYS', observer='Observer', note_flag=0,
+                object='Halley', idxfileid=self.archive_file, linenum=20 + number,
+            )
+            if number < 4:
+                IdxMetaAmvis.objects.create(meta_common=obs, magnitude=7, tail_len=3)
+        params = {'amvis_min_tail_length': '3', 'limit': '1'}
+        with CaptureQueriesContext(connection) as one:
+            response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual(response.json()['count'], 5)
+        self.assertEqual(len(response.json()['results']), 1)
+        self.assertIsNotNone(response.json()['next'])
+        params['limit'] = '10'
+        with CaptureQueriesContext(connection) as page:
+            response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual(len(response.json()['results']), 5)
+        self.assertLessEqual(len(page), len(one))
+
+    def test_amateur_visual_bounds_preserve_precision(self):
+        IdxMetaAmvis.objects.create(meta_common=self.observation, magnitude=7, tail_len=3)
+        for params in (
+            {'amvis_min_magnitude': '7.00001'},
+            {'amvis_max_magnitude': '6.99999'},
+            {'amvis_min_tail_length': '3.000001'},
+            {'amvis_max_tail_length': '2.999999'},
+        ):
+            with self.subTest(params=params):
+                response = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['count'], 0)
+
+    def test_infrared_filters_match_only_correct_subnet_and_get_post(self):
+        for code, model, field, value, parameter in (
+            ('IRIM', IdxMetaIrim, 'filter', 'K', 'irim_filter'),
+            ('IRPH', IdxMetaIrph, 'irphot_type', 'flux', 'irph_type'),
+        ):
+            with self.subTest(subnet=code):
+                obs = self.create_subnet_observation(code)
+                model.objects.create(meta_common=obs, syscode='IR', **{field: value})
+                model.objects.create(meta_common=self.observation, syscode='IR', **{field: value})
+                params = {parameter: value.swapcase()}
+                get = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(get.status_code, 200)
+                self.assertEqual([x['id'] for x in get.json()['results']], [obs.pk])
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 200)
+                self.assertEqual(post.json()['items'], get.json()['results'])
+                self.assertEqual(self.client.get('/api/v1/observations/', {
+                    parameter: 'notmatch',
+                }).json()['count'], 0)
+
+    def test_spectral_overlap_and_resolution_match_one_complete_row(self):
+        for code, model, prefix, lo, hi, lower, upper in (
+            ('IRSP', IdxMetaIrsp, 'irsp', 'spectral_range_lo', 'spectral_range_hi', 3, 5),
+            ('SSSN', IdxMetaSpectra, 'spectra', 'range_lo', 'range_hi', 3000, 5000),
+        ):
+            with self.subTest(subnet=code):
+                obs = self.create_subnet_observation(code)
+                base = {'meta_common': obs}
+                if code == 'IRSP':
+                    base['syscode'] = 'IR'
+                model.objects.create(**base, **{lo: lower, hi: upper, 'resolution': 10})
+                model.objects.create(**base, **{lo: upper + 1, hi: upper + 2, 'resolution': 1})
+                model.objects.create(**base, **{lo: None, hi: upper, 'resolution': 1})
+                model.objects.create(**base, **{lo: lower, hi: None, 'resolution': 1})
+                model.objects.create(**base, **{lo: upper, hi: lower, 'resolution': 1})
+                params = {
+                    f'{prefix}_min_wavelength': str(upper),
+                    f'{prefix}_max_wavelength': str(upper),
+                    f'{prefix}_max_resolution': '2',
+                }
+                response = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['count'], 0)
+                model.objects.create(**base, **{lo: lower, hi: upper, 'resolution': 1})
+                response = self.client.get('/api/v1/observations/', params)
+                self.assertEqual([x['id'] for x in response.json()['results']], [obs.pk])
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 200)
+                self.assertEqual(post.json()['items'], response.json()['results'])
+                csv_response = self.client.get('/api/v1/observations/', params, HTTP_ACCEPT='text/csv')
+                rows = list(csv.DictReader(StringIO(b''.join(csv_response.streaming_content).decode())))
+                self.assertEqual([int(row['id']) for row in rows], [obs.pk])
+                one_sided = {f'{prefix}_min_wavelength': str(upper + 3)}
+                self.assertEqual(self.client.get('/api/v1/observations/', one_sided).json()['count'], 0)
+
+    def test_spectroscopy_quality_and_resolution_precision(self):
+        obs = self.create_subnet_observation('SPECTRA')
+        IdxMetaSpectra.objects.create(
+            meta_common=obs, range_lo=4000, range_hi=5000, resolution=1, quality='Good',
+        )
+        params = {'spectra_quality': 'good', 'spectra_min_resolution': '1'}
+        response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual([x['id'] for x in response.json()['results']], [obs.pk])
+        params['spectra_min_resolution'] = '1.000000001'
+        self.assertEqual(self.client.get('/api/v1/observations/', params).json()['count'], 0)
+
+    def test_spectroscopy_fractional_wavelength_and_large_bounds(self):
+        obs = self.create_subnet_observation('SSSN')
+        IdxMetaSpectra.objects.create(meta_common=obs, range_lo=4000, range_hi=5000)
+        for params, count in (
+            ({'spectra_min_wavelength': '5000'}, 1),
+            ({'spectra_min_wavelength': '5000.001'}, 0),
+            ({'spectra_max_wavelength': '3999.999'}, 0),
+            ({'spectra_max_wavelength': '1e100'}, 1),
+            ({'spectra_min_wavelength': '1e100'}, 0),
+        ):
+            with self.subTest(params=params):
+                response = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['count'], count)
+
+    def test_spectral_filter_validation_get_and_post(self):
+        for params in (
+            {'irsp_min_wavelength': '5', 'irsp_max_wavelength': '4'},
+            {'spectra_min_wavelength': '5000', 'spectra_max_wavelength': '4000'},
+            {'irsp_min_resolution': '2', 'irsp_max_resolution': '1'},
+            {'spectra_min_resolution': '2', 'spectra_max_resolution': '1'},
+            {'irsp_min_wavelength': '-1'},
+            {'spectra_max_resolution': 'nan'},
+            {'irim_filter': 'x' * 11},
+            {'irph_type': 'x' * 13},
+            {'spectra_quality': 'x' * 11},
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get('/api/v1/observations/', params).status_code, 400)
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 400)
+
+    def test_photometry_filters_are_subnet_scoped_and_get_post_match(self):
+        for code, model, parameter in (
+            ('PFLX', IdxMetaPflx, 'pflx_filter'),
+            ('PMAG', IdxMetaPmag, 'pmag_filter'),
+            ('PPOL', IdxMetaPpol, 'ppol_filter'),
+            ('PSTO', IdxMetaPsto, 'psto_filter'),
+        ):
+            with self.subTest(code=code):
+                obs = self.create_subnet_observation(code)
+                model.objects.create(meta_common=obs, filter_name='V')
+                model.objects.create(meta_common=self.observation, filter_name='V')
+                params = {parameter: 'v'}
+                get = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(get.status_code, 200)
+                self.assertEqual([item['id'] for item in get.json()['results']], [obs.pk])
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 200)
+                self.assertEqual(post.json()['items'], get.json()['results'])
+        ppol = IdxMetaPpol.objects.get(filter_name='V', meta_common__idxfileid__subnet__subnet='PPOL')
+        for number in range(3):
+            extra = IdxMetaCommon.objects.create(
+                network=self.network, date_obs=self.observation.date_obs, net_num=20 + number,
+                syscode='SYS', observer='Observer', note_flag=0,
+                object='Halley', idxfileid=ppol.meta_common.idxfileid, linenum=20 + number,
+            )
+            if number < 2:
+                IdxMetaPpol.objects.create(meta_common=extra, filter_name='V')
+        params = {'ppol_filter': 'v', 'limit': '1'}
+        with CaptureQueriesContext(connection) as one:
+            response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual(response.json()['count'], 3)
+        params['limit'] = '10'
+        with CaptureQueriesContext(connection) as page:
+            response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual(len(response.json()['results']), 3)
+        self.assertLessEqual(len(page), len(one))
+        response = self.client.get('/api/v1/observations/', {
+            'pmag_filter': 'V', 'ppol_filter': 'V',
+        })
+        self.assertEqual(response.json()['count'], 0)
+
+    def test_photometry_bounds_match_one_row_and_exclude_flagged_limits(self):
+        for code, model, prefix, field, flag, value in (
+            ('PFLX', IdxMetaPflx, 'pflx', 'log_flux', 'limit_flag', -12),
+            ('PMAG', IdxMetaPmag, 'pmag', 'magnitude', 'mag_lt', 7),
+        ):
+            with self.subTest(code=code):
+                obs = self.create_subnet_observation(code)
+                model.objects.create(meta_common=obs, filter_name='V', **{field: value, flag: '<'})
+                model.objects.create(meta_common=obs, filter_name='B', **{field: value})
+                params = {
+                    f'{prefix}_filter': 'v',
+                    f'{prefix}_min_{"log_flux" if prefix == "pflx" else "magnitude"}': str(value),
+                    f'{prefix}_max_{"log_flux" if prefix == "pflx" else "magnitude"}': str(value),
+                }
+                response = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['count'], 0)
+                self.assertEqual(self.client.get('/api/v1/observations/', {
+                    f'{prefix}_filter': 'v',
+                }).json()['count'], 1)
+                measurement = model.objects.create(meta_common=obs, filter_name='V', **{field: value, flag: ' '})
+                get = self.client.get('/api/v1/observations/', params)
+                self.assertEqual([item['id'] for item in get.json()['results']], [obs.pk])
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 200)
+                self.assertEqual(post.json()['items'], get.json()['results'])
+                csv_response = self.client.get('/api/v1/observations/', params, HTTP_ACCEPT='text/csv')
+                rows = list(csv.DictReader(StringIO(b''.join(csv_response.streaming_content).decode())))
+                self.assertEqual([int(row['id']) for row in rows], [obs.pk])
+                setattr(measurement, flag, None)
+                measurement.save(update_fields=[flag])
+                self.assertEqual(self.client.get('/api/v1/observations/', params).json()['count'], 1)
+                measurement.delete()
+                for bound in ('min', 'max'):
+                    response = self.client.get('/api/v1/observations/', {
+                        f'{prefix}_filter': 'v', f'{prefix}_{bound}_{field}': str(value),
+                    })
+                    self.assertEqual(response.json()['count'], 0)
+
+    def test_polarization_bounds_are_inclusive_signed_and_same_row(self):
+        obs = self.create_subnet_observation('PPOL')
+        IdxMetaPpol.objects.create(meta_common=obs, filter_name='V', polarization=-2)
+        IdxMetaPpol.objects.create(meta_common=obs, filter_name='B', polarization=1)
+        params = {'ppol_filter': 'v', 'ppol_min_polarization': '1', 'ppol_max_polarization': '1'}
+        response = self.client.get('/api/v1/observations/', params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 0)
+        params.update(ppol_min_polarization='-2', ppol_max_polarization='-2')
+        get = self.client.get('/api/v1/observations/', params)
+        self.assertEqual([item['id'] for item in get.json()['results']], [obs.pk])
+        post = self.client.post('/api/v1/evaluate/', {
+            'rule': 'GetObservations', 'parameters': params,
+        }, content_type='application/json')
+        self.assertEqual(post.status_code, 200)
+        self.assertEqual(post.json()['items'], get.json()['results'])
+
+    def test_photometry_filter_validation_get_and_post(self):
+        for params in (
+            {'pflx_min_log_flux': '2', 'pflx_max_log_flux': '1'},
+            {'pmag_min_magnitude': '8', 'pmag_max_magnitude': '7'},
+            {'ppol_min_polarization': '3', 'ppol_max_polarization': '2'},
+            {'pflx_min_log_flux': 'nan'},
+            {'ppol_max_polarization': 'inf'},
+            {'pflx_filter': 'x' * 11},
+            {'pmag_filter': 'x' * 5},
+            {'ppol_filter': 'x' * 5},
+            {'psto_filter': 'x' * 5},
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get('/api/v1/observations/', params).status_code, 400)
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 400)
+
+    def test_imaging_filters_match_same_row_subnet_and_get_post(self):
+        for code, model, prefix in (
+            ('LSPN', IdxMetaLspn, 'lspn'),
+            ('NNSN', IdxMetaNnsn, 'nnsn'),
+        ):
+            with self.subTest(subnet=code):
+                obs = self.create_subnet_observation(code)
+                base = {'filter_name': 'Red', 'exposure': 120, 'data_quality': 'Good'}
+                if code == 'LSPN':
+                    base['detector'] = 'CCD'
+                model.objects.create(meta_common=self.observation, **base)
+                model.objects.create(meta_common=obs, **{**base, 'exposure': 200})
+                model.objects.create(meta_common=obs, **{**base, 'filter_name': 'Blue'})
+                params = {
+                    f'{prefix}_filter': 'red', f'{prefix}_min_exposure': '120',
+                    f'{prefix}_max_exposure': '120', f'{prefix}_data_quality': 'good',
+                }
+                if code == 'LSPN':
+                    params['lspn_detector'] = 'ccd'
+                get = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(get.status_code, 200)
+                self.assertEqual(get.json()['count'], 0)
+                model.objects.create(meta_common=obs, **base)
+                get = self.client.get('/api/v1/observations/', params)
+                self.assertEqual([item['id'] for item in get.json()['results']], [obs.pk])
+                for name, value in ((f'{prefix}_filter', 'other'), (f'{prefix}_data_quality', 'bad')):
+                    self.assertEqual(self.client.get('/api/v1/observations/', {
+                        **params, name: value,
+                    }).json()['count'], 0)
+                if code == 'LSPN':
+                    self.assertEqual(self.client.get('/api/v1/observations/', {
+                        **params, 'lspn_detector': 'other',
+                    }).json()['count'], 0)
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 200)
+                self.assertEqual(post.json()['items'], get.json()['results'])
+                csv_response = self.client.get('/api/v1/observations/', params, HTTP_ACCEPT='text/csv')
+                rows = list(csv.DictReader(StringIO(b''.join(csv_response.streaming_content).decode())))
+                self.assertEqual([int(row['id']) for row in rows], [obs.pk])
+                self.assertEqual(self.client.get('/api/v1/observations/', {
+                    f'{prefix}_min_exposure': '120.001',
+                    f'{prefix}_max_exposure': '199.999',
+                }).json()['count'], 0)
+                for number in range(3):
+                    extra = IdxMetaCommon.objects.create(
+                        network=self.network, date_obs=self.observation.date_obs, net_num=20 + number,
+                        syscode='SYS', observer='Observer', note_flag=0, object='Halley',
+                        idxfileid=obs.idxfileid, linenum=20 + number,
+                    )
+                    if number < 2:
+                        model.objects.create(meta_common=extra, **base)
+                with CaptureQueriesContext(connection) as one:
+                    response = self.client.get('/api/v1/observations/', {**params, 'limit': '1'})
+                self.assertEqual(response.json()['count'], 3)
+                self.assertIsNotNone(response.json()['next'])
+                with CaptureQueriesContext(connection) as page:
+                    response = self.client.get('/api/v1/observations/', {**params, 'limit': '10'})
+                self.assertEqual(len(response.json()['results']), 3)
+                self.assertLessEqual(len(page), len(one))
+        self.assertEqual(self.client.get('/api/v1/observations/', {
+            'lspn_filter': 'red', 'nnsn_filter': 'red',
+        }).json()['count'], 0)
+
+    def test_imaging_filters_reject_invalid_bounds_and_strings_get_and_post(self):
+        for params in (
+            {'lspn_min_exposure': '-1'}, {'nnsn_max_exposure': '-1'},
+            {'lspn_min_exposure': '2', 'lspn_max_exposure': '1'},
+            {'nnsn_min_exposure': '2', 'nnsn_max_exposure': '1'},
+            {'lspn_min_exposure': 'nan'}, {'nnsn_max_exposure': 'inf'},
+            {'lspn_filter': 'x' * 26}, {'nnsn_filter': 'x' * 26},
+            {'lspn_detector': 'x' * 33},
+            {'lspn_data_quality': 'x' * 21}, {'nnsn_data_quality': 'x' * 11},
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get('/api/v1/observations/', params).status_code, 400)
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 400)
+
+    def test_meteor_shower_filters_are_subnet_scoped_and_get_post_match(self):
+        for code, model, prefix in (
+            ('MSNRDR', IdxMetaMsnrdr, 'msnrdr'),
+            ('MSNVIS', IdxMetaMsnvis, 'msnvis'),
+        ):
+            with self.subTest(subnet=code):
+                obs = self.create_subnet_observation(code)
+                model.objects.create(meta_common=self.observation, shower='ORIONID')
+                model.objects.create(meta_common=obs, shower='Orionid')
+                params = {f'{prefix}_shower': 'orionid'}
+                get = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(get.status_code, 200)
+                self.assertEqual([item['id'] for item in get.json()['results']], [obs.pk])
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 200)
+                self.assertEqual(post.json()['items'], get.json()['results'])
+                self.assertEqual(self.client.get('/api/v1/observations/', {
+                    f'{prefix}_shower': 'orion',
+                }).json()['count'], 0)
+        self.assertEqual(self.client.get('/api/v1/observations/', {
+            'msnrdr_shower': 'orionid', 'msnvis_shower': 'orionid',
+        }).json()['count'], 0)
+
+    def test_meteor_radar_count_bounds_require_one_row(self):
+        obs = self.create_subnet_observation('MSNRDR')
+        IdxMetaMsnrdr.objects.create(meta_common=obs, shower='Orionid', total_count=10)
+        IdxMetaMsnrdr.objects.create(meta_common=obs, shower='Other', total_count=20)
+        IdxMetaMsnrdr.objects.create(meta_common=obs, shower='Orionid', total_count=None)
+        params = {'msnrdr_shower': 'orionid', 'msnrdr_min_total_count': '20', 'msnrdr_max_total_count': '20'}
+        get = self.client.get('/api/v1/observations/', params)
+        self.assertEqual(get.status_code, 200)
+        self.assertEqual(get.json()['count'], 0)
+        IdxMetaMsnrdr.objects.create(meta_common=obs, shower='Orionid', total_count=20)
+        IdxMetaMsnrdr.objects.create(meta_common=obs, shower='Orionid', total_count=20)
+        get = self.client.get('/api/v1/observations/', params)
+        self.assertEqual([item['id'] for item in get.json()['results']], [obs.pk])
+        post = self.client.post('/api/v1/evaluate/', {
+            'rule': 'GetObservations', 'parameters': params,
+        }, content_type='application/json')
+        self.assertEqual(post.status_code, 200)
+        self.assertEqual(post.json()['items'], get.json()['results'])
+        csv_response = self.client.get('/api/v1/observations/', params, HTTP_ACCEPT='text/csv')
+        rows = list(csv.DictReader(StringIO(b''.join(csv_response.streaming_content).decode())))
+        self.assertEqual([int(row['id']) for row in rows], [obs.pk])
+        null_obs = IdxMetaCommon.objects.create(
+            network=self.network, date_obs=self.observation.date_obs, net_num=42,
+            syscode='SYS', observer='Observer', note_flag=0, object='Halley',
+            idxfileid=obs.idxfileid, linenum=42,
+        )
+        IdxMetaMsnrdr.objects.create(meta_common=null_obs, shower='Orionid', total_count=None)
+        for params, count in (
+            ({'msnrdr_min_total_count': '0', 'msnrdr_max_total_count': '9'}, 0),
+            ({'msnrdr_min_total_count': '21'}, 0),
+            ({'msnrdr_min_total_count': '1' + '0' * 100}, 0),
+            ({'msnrdr_max_total_count': '1' + '0' * 100}, 1),
+        ):
+            with self.subTest(params=params):
+                response = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['count'], count)
+        for number in range(2):
+            extra = IdxMetaCommon.objects.create(
+                network=self.network, date_obs=self.observation.date_obs, net_num=20 + number,
+                syscode='SYS', observer='Observer', note_flag=0, object='Halley',
+                idxfileid=obs.idxfileid, linenum=20 + number,
+            )
+            IdxMetaMsnrdr.objects.create(meta_common=extra, shower='Orionid', total_count=20)
+        params = {'msnrdr_shower': 'orionid', 'msnrdr_min_total_count': '20'}
+        with CaptureQueriesContext(connection) as one:
+            response = self.client.get('/api/v1/observations/', {**params, 'limit': '1'})
+        self.assertEqual(response.json()['count'], 3)
+        self.assertIsNotNone(response.json()['next'])
+        with CaptureQueriesContext(connection) as page:
+            response = self.client.get('/api/v1/observations/', {**params, 'limit': '10'})
+        self.assertEqual(len(response.json()['results']), 3)
+        self.assertLessEqual(len(page), len(one))
+
+    def test_meteor_filter_validation_get_and_post(self):
+        for params in (
+            {'msnrdr_min_total_count': '-1'},
+            {'msnrdr_max_total_count': '1.5'},
+            {'msnrdr_min_total_count': '2', 'msnrdr_max_total_count': '1'},
+            {'msnrdr_shower': 'x' * 21},
+            {'msnvis_shower': 'x' * 21},
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get('/api/v1/observations/', params).status_code, 400)
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 400)
+
+    def test_radio_filters_match_same_row_subnet_and_get_post(self):
+        for code, model in (
+            ('RSCN', IdxMetaRscn), ('RSOC', IdxMetaRsoc), ('RSOH', IdxMetaRsoh),
+            ('RSRDR', IdxMetaRsrdr), ('RSSL', IdxMetaRssl), ('RSUV', IdxMetaRsuv),
+        ):
+            with self.subTest(subnet=code):
+                prefix = code.lower()
+                obs = self.create_subnet_observation(code)
+                base = {'cent_freq': 100, 'bandwidth': 10, 'dat_type': 'LINE'}
+                model.objects.create(meta_common=self.observation, **base)
+                model.objects.create(meta_common=obs, **{**base, 'bandwidth': 20})
+                model.objects.create(meta_common=obs, **{**base, 'cent_freq': 90})
+                model.objects.create(meta_common=obs, **{**base, 'cent_freq': None})
+                model.objects.create(meta_common=obs, **{**base, 'bandwidth': None})
+                params = {
+                    f'{prefix}_min_frequency': '100', f'{prefix}_max_frequency': '100',
+                    f'{prefix}_min_bandwidth': '10', f'{prefix}_max_bandwidth': '10',
+                    f'{prefix}_data_type': 'line',
+                }
+                get = self.client.get('/api/v1/observations/', params)
+                self.assertEqual(get.status_code, 200)
+                self.assertEqual(get.json()['count'], 0)
+                model.objects.create(meta_common=obs, **base)
+                get = self.client.get('/api/v1/observations/', params)
+                self.assertEqual([item['id'] for item in get.json()['results']], [obs.pk])
+                self.assertEqual(self.client.get('/api/v1/observations/', {
+                    **params, f'{prefix}_data_type': 'other',
+                }).json()['count'], 0)
+                post = self.client.post('/api/v1/evaluate/', {
+                    'rule': 'GetObservations', 'parameters': params,
+                }, content_type='application/json')
+                self.assertEqual(post.status_code, 200)
+                self.assertEqual(post.json()['items'], get.json()['results'])
+                csv_response = self.client.get('/api/v1/observations/', params, HTTP_ACCEPT='text/csv')
+                rows = list(csv.DictReader(StringIO(b''.join(csv_response.streaming_content).decode())))
+                self.assertEqual([int(row['id']) for row in rows], [obs.pk])
+                for bad in (
+                    {f'{prefix}_min_frequency': '101'},
+                    {f'{prefix}_max_frequency': '89'},
+                    {f'{prefix}_min_bandwidth': '21'},
+                    {f'{prefix}_max_bandwidth': '9'},
+                ):
+                    self.assertEqual(self.client.get('/api/v1/observations/', bad).json()['count'], 0)
+                if code == 'RSOH':
+                    for number in range(2):
+                        extra = IdxMetaCommon.objects.create(
+                            network=self.network, date_obs=self.observation.date_obs, net_num=20 + number,
+                            syscode='SYS', observer='Observer', note_flag=0, object='Halley',
+                            idxfileid=obs.idxfileid, linenum=20 + number,
+                        )
+                        model.objects.create(meta_common=extra, **base)
+                    with CaptureQueriesContext(connection) as one:
+                        response = self.client.get('/api/v1/observations/', {**params, 'limit': '1'})
+                    self.assertEqual(response.json()['count'], 3)
+                    self.assertIsNotNone(response.json()['next'])
+                    with CaptureQueriesContext(connection) as page:
+                        response = self.client.get('/api/v1/observations/', {**params, 'limit': '10'})
+                    self.assertEqual(len(response.json()['results']), 3)
+                    self.assertLessEqual(len(page), len(one))
+        self.assertEqual(self.client.get('/api/v1/observations/', {
+            'rscn_data_type': 'line', 'rsoh_data_type': 'line',
+        }).json()['count'], 0)
+
+    def test_radio_filter_validation_get_and_post(self):
+        for prefix in ('rscn', 'rsoc', 'rsoh', 'rsrdr', 'rssl', 'rsuv'):
+            for params in (
+                {f'{prefix}_min_frequency': '-1'},
+                {f'{prefix}_max_bandwidth': '-1'},
+                {f'{prefix}_min_frequency': '2', f'{prefix}_max_frequency': '1'},
+                {f'{prefix}_min_bandwidth': '2', f'{prefix}_max_bandwidth': '1'},
+                {f'{prefix}_min_frequency': 'nan'},
+                {f'{prefix}_max_bandwidth': 'inf'},
+                {f'{prefix}_data_type': 'x' * 11},
+            ):
+                with self.subTest(params=params):
+                    self.assertEqual(self.client.get('/api/v1/observations/', params).status_code, 400)
+                    post = self.client.post('/api/v1/evaluate/', {
+                        'rule': 'GetObservations', 'parameters': params,
+                    }, content_type='application/json')
+                    self.assertEqual(post.status_code, 400)
 
     def test_csv_export_streams_filtered_observations_without_pagination(self):
         second = IdxMetaCommon.objects.create(

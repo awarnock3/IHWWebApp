@@ -31,6 +31,10 @@ oneOf:
     properties:
       rule: {const: GetObservations}
       parameters:
+          description: >-
+            String-encoded observation filters follow the GET observations
+            contract. Radio frequency and bandwidth use the schema's MHz units;
+            conversion from FITS Hz and live values have not been verified.
           properties:
             limit: {$ref: LimitString.yaml}
             offset: {$ref: OffsetString.yaml}
@@ -62,6 +66,77 @@ oneOf:
             astrom_max_magnitude: {$ref: NumberString.yaml}
             astrom_acceptance: {type: string}
             astrom_image_quality: {type: string}
+            amvis_min_magnitude: {$ref: NumberString.yaml}
+            amvis_max_magnitude: {$ref: NumberString.yaml}
+            amvis_min_tail_length: {$ref: NumberString.yaml}
+            amvis_max_tail_length: {$ref: NumberString.yaml}
+            amdr_instrument: {type: string}
+            ampg_emulsion: {type: string}
+            amsp_instrument: {type: string}
+            irim_filter: {type: string}
+            irph_type: {type: string}
+            irsp_min_wavelength: {$ref: NumberString.yaml}
+            irsp_max_wavelength: {$ref: NumberString.yaml}
+            irsp_min_resolution: {$ref: NumberString.yaml}
+            irsp_max_resolution: {$ref: NumberString.yaml}
+            spectra_min_wavelength: {$ref: NumberString.yaml}
+            spectra_max_wavelength: {$ref: NumberString.yaml}
+            spectra_min_resolution: {$ref: NumberString.yaml}
+            spectra_max_resolution: {$ref: NumberString.yaml}
+            spectra_quality: {type: string}
+            pflx_filter: {type: string}
+            pflx_min_log_flux: {$ref: NumberString.yaml}
+            pflx_max_log_flux: {$ref: NumberString.yaml}
+            pmag_filter: {type: string}
+            pmag_min_magnitude: {$ref: NumberString.yaml}
+            pmag_max_magnitude: {$ref: NumberString.yaml}
+            ppol_filter: {type: string}
+            ppol_min_polarization: {$ref: NumberString.yaml}
+            ppol_max_polarization: {$ref: NumberString.yaml}
+            psto_filter: {type: string}
+            lspn_filter: {type: string}
+            lspn_detector: {type: string}
+            lspn_min_exposure: {$ref: NumberString.yaml}
+            lspn_max_exposure: {$ref: NumberString.yaml}
+            lspn_data_quality: {type: string}
+            nnsn_filter: {type: string}
+            nnsn_min_exposure: {$ref: NumberString.yaml}
+            nnsn_max_exposure: {$ref: NumberString.yaml}
+            nnsn_data_quality: {type: string}
+            msnrdr_shower: {type: string}
+            msnrdr_min_total_count: {$ref: OffsetString.yaml}
+            msnrdr_max_total_count: {$ref: OffsetString.yaml}
+            msnvis_shower: {type: string}
+            rscn_min_frequency: {$ref: NumberString.yaml}
+            rscn_max_frequency: {$ref: NumberString.yaml}
+            rscn_min_bandwidth: {$ref: NumberString.yaml}
+            rscn_max_bandwidth: {$ref: NumberString.yaml}
+            rscn_data_type: {type: string}
+            rsoc_min_frequency: {$ref: NumberString.yaml}
+            rsoc_max_frequency: {$ref: NumberString.yaml}
+            rsoc_min_bandwidth: {$ref: NumberString.yaml}
+            rsoc_max_bandwidth: {$ref: NumberString.yaml}
+            rsoc_data_type: {type: string}
+            rsoh_min_frequency: {$ref: NumberString.yaml}
+            rsoh_max_frequency: {$ref: NumberString.yaml}
+            rsoh_min_bandwidth: {$ref: NumberString.yaml}
+            rsoh_max_bandwidth: {$ref: NumberString.yaml}
+            rsoh_data_type: {type: string}
+            rsrdr_min_frequency: {$ref: NumberString.yaml}
+            rsrdr_max_frequency: {$ref: NumberString.yaml}
+            rsrdr_min_bandwidth: {$ref: NumberString.yaml}
+            rsrdr_max_bandwidth: {$ref: NumberString.yaml}
+            rsrdr_data_type: {type: string}
+            rssl_min_frequency: {$ref: NumberString.yaml}
+            rssl_max_frequency: {$ref: NumberString.yaml}
+            rssl_min_bandwidth: {$ref: NumberString.yaml}
+            rssl_max_bandwidth: {$ref: NumberString.yaml}
+            rssl_data_type: {type: string}
+            rsuv_min_frequency: {$ref: NumberString.yaml}
+            rsuv_max_frequency: {$ref: NumberString.yaml}
+            rsuv_min_bandwidth: {$ref: NumberString.yaml}
+            rsuv_max_bandwidth: {$ref: NumberString.yaml}
+            rsuv_data_type: {type: string}
           additionalProperties: false
   - required: [rule]
     properties:

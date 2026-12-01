@@ -74,6 +74,20 @@ Subnets accept comma-separated network codes. Ephemeris lists accept
 
 ```bash
 curl "$API/observations/?network=AMAT&start_date=1985-01-01&end_date=1986-12-31&limit=5"
+curl "$API/observations/?amvis_min_magnitude=6&amvis_max_magnitude=8&amvis_min_tail_length=1&limit=5"
+curl "$API/observations/?ampg_emulsion=Kodak&limit=5"
+curl "$API/observations/?irsp_min_wavelength=3.1&irsp_max_wavelength=3.7&irsp_max_resolution=0.1&limit=5"
+curl "$API/observations/?spectra_min_wavelength=4000&spectra_max_wavelength=5000&spectra_quality=good&limit=5"
+curl "$API/observations/?pflx_filter=CN&pflx_min_log_flux=-14&pflx_max_log_flux=-12&limit=5"
+curl "$API/observations/?pmag_filter=V&pmag_min_magnitude=6&pmag_max_magnitude=8&limit=5"
+curl "$API/observations/?ppol_filter=V&ppol_min_polarization=-2&ppol_max_polarization=5&limit=5"
+curl "$API/observations/?psto_filter=V&limit=5"
+curl "$API/observations/?lspn_filter=Red&lspn_detector=CCD&lspn_min_exposure=30&lspn_max_exposure=120&lspn_data_quality=Good&limit=5"
+curl "$API/observations/?nnsn_filter=Red&nnsn_min_exposure=30&nnsn_max_exposure=120&nnsn_data_quality=Good&limit=5"
+curl "$API/observations/?msnrdr_shower=ORIONID&msnrdr_min_total_count=10&msnrdr_max_total_count=20&limit=5"
+curl "$API/observations/?msnvis_shower=ORIONID&limit=5"
+curl "$API/observations/?rsoh_min_frequency=1600&rsoh_max_frequency=1700&rsoh_min_bandwidth=0&rsoh_max_bandwidth=10&limit=5"
+curl "$API/observations/?rsuv_data_type=LINE&limit=5"
 curl "$API/observations/349243/?expand=ephemeris,file"
 curl "$API/observations/349243/metadata/"
 curl "$API/observations/349243/ephemeris/"
@@ -94,6 +108,49 @@ when the minimum is greater than the maximum; declination is in `[-90, 90]`.
 All ephemeris bounds must match one daily row, and all astrometry filters
 must match one astrometry row. Expanded ephemeris uses the first row matching
 the position bounds; the separate `solar_distance` uses the first daily row.
+Amateur visual filters are `amvis_min_magnitude`, `amvis_max_magnitude`,
+`amvis_min_tail_length`, and `amvis_max_tail_length`; tail length is the
+primary tail in degrees. Magnitude searches exclude nonblank magnitude-limit
+flags. `amdr_instrument`, `ampg_emulsion`, and `amsp_instrument` are
+case-insensitive exact matches. Filters for a subnet must match one row;
+different subnet filters combine with AND. Expanded metadata can be a different
+row if multiple rows exist. These examples are illustrative, not verified
+against live archive records.
+Infrared imaging and photometry use `irim_filter` and `irph_type`; IR spectra
+use `irsp_min_wavelength`, `irsp_max_wavelength`, `irsp_min_resolution`,
+and `irsp_max_resolution`, all in microns. Spectroscopy uses the corresponding
+`spectra_` bounds in angstroms plus `spectra_quality`. Wavelength searches
+match inclusive overlap against a complete, ordered stored interval; resolution
+bounds are inclusive. Confirm stored spectroscopy resolution normalization on
+the target database before interpreting it scientifically.
+Photometry filter names (`pflx_filter`, `pmag_filter`, `ppol_filter`, and
+`psto_filter`) match case-insensitively and exactly. Flux bounds are log10 of
+flux in erg/s/cm²/angstrom; magnitude bounds are in magnitudes, and
+polarization bounds are in percent. Bounds are inclusive and match one
+metadata row together with its filter. Flux and magnitude bounds exclude any
+nonblank limit flag; filter-only searches include flagged rows. Different
+subnet filters combine with AND. The example values and the live schema,
+flag values, and query performance have not been verified against MariaDB.
+`lspn_filter`, `lspn_detector`, `lspn_data_quality`, `nnsn_filter`, and
+`nnsn_data_quality` are case-insensitive exact matches. The `lspn_` and
+`nnsn_` exposure bounds are inclusive nonnegative seconds; each subnet's
+filters must match one metadata row, and filters from different subnets combine
+with AND. Quality values are discipline-specific. These examples are
+illustrative, and the live schema and query performance remain unverified.
+`msnrdr_shower` and `msnvis_shower` match the radar and visual shower names
+case-insensitively and exactly. Radar total-count bounds are inclusive
+nonnegative integers and must match the shower on one row; missing counts do
+not match a bound. Visual total-count filters are deferred because the stored
+field may represent observing duration rather than a meteor count. Meteor
+examples and live database semantics have not been verified.
+Radio subnets use the prefixes `rscn`, `rsoc`, `rsoh`, `rsrdr`, `rssl`, and
+`rsuv`, each with `_min_frequency`, `_max_frequency`, `_min_bandwidth`,
+`_max_bandwidth`, and `_data_type` filters. Bounds apply inclusively to the
+stored center frequency and bandwidth, not spectral interval overlap. Data type
+is a case-insensitive exact match. Filters per subnet match one row; different
+subnets combine with AND. The schema labels stored numeric values in MHz, but
+the FITS source uses Hz and the import conversion has not been verified.
+Confirm the live units before using these illustrative examples scientifically.
 Dates use `YYYY-MM-DD`; solar distances are in astronomical units. `ordering`
 accepts `date_obs`, `-date_obs`, `observer`, or `-observer`. Observation
 responses support `expand=metadata,ephemeris,file` for related information.
@@ -154,6 +211,24 @@ slice, not pagination links.
 
 ```bash
 printf '%s\n' '{"rule":"GetObservations","parameters":{"network":"AMAT","start_date":"1985-01-01","limit":"5"}}' |
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
+printf '%s\n' '{"rule":"GetObservations","parameters":{"amvis_min_magnitude":"6","amvis_max_magnitude":"8","limit":"5"}}' |
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
+printf '%s\n' '{"rule":"GetObservations","parameters":{"irsp_min_wavelength":"3.1","irsp_max_wavelength":"3.7","limit":"5"}}' |
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
+printf '%s\n' '{"rule":"GetObservations","parameters":{"pflx_filter":"CN","pflx_min_log_flux":"-14","pflx_max_log_flux":"-12","limit":"5"}}' |
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
+printf '%s\n' '{"rule":"GetObservations","parameters":{"ppol_filter":"V","ppol_min_polarization":"-2","limit":"5"}}' |
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
+printf '%s\n' '{"rule":"GetObservations","parameters":{"lspn_filter":"Red","lspn_min_exposure":"30","lspn_max_exposure":"120","limit":"5"}}' |
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
+printf '%s\n' '{"rule":"GetObservations","parameters":{"nnsn_filter":"Red","nnsn_data_quality":"Good","limit":"5"}}' |
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
+printf '%s\n' '{"rule":"GetObservations","parameters":{"msnrdr_shower":"ORIONID","msnrdr_min_total_count":"10","limit":"5"}}' |
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
+printf '%s\n' '{"rule":"GetObservations","parameters":{"msnvis_shower":"ORIONID","limit":"5"}}' |
+  curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
+printf '%s\n' '{"rule":"GetObservations","parameters":{"rsoh_min_frequency":"1600","rsoh_max_frequency":"1700","limit":"5"}}' |
   curl -sS -X POST -H 'Content-Type: application/json' --data-binary @- "$API/evaluate/"
 
 printf '%s\n' '{"rule":"GetNetworks","parameters":{"limit":"5"}}' |

@@ -158,6 +158,26 @@ GET /api/v1/observations/
 | `min_ra`, `max_ra`, `min_decl`, `max_decl` | float | Daily Halley ephemeris position in J2000 degrees | `350`, `10`, `-5`, `5` |
 | `astrom_min_ra`, `astrom_max_ra`, `astrom_min_decl`, `astrom_max_decl` | float | Corrected astrometry position in degrees | `350`, `10`, `-5`, `5` |
 | `astrom_min_magnitude`, `astrom_max_magnitude`, `astrom_acceptance`, `astrom_image_quality` | float, float, string, string | Astrometry total magnitude, acceptance (`A`/`D`), and image quality | `6`, `8`, `A`, `G` |
+| `amvis_min_magnitude`, `amvis_max_magnitude` | float | Inclusive visual magnitude bounds, excluding flagged magnitude limits | `6`, `8` |
+| `amvis_min_tail_length`, `amvis_max_tail_length` | float | Inclusive primary visual tail length bounds in degrees | `1`, `5` |
+| `amdr_instrument`, `ampg_emulsion`, `amsp_instrument` | string | Case-insensitive exact drawing instrument, photographic emulsion, or spectroscopy instrument | `TE`, `Kodak`, `SP` |
+| `irim_filter`, `irph_type` | string | Case-insensitive exact IR imaging filter or photometry type | `K`, `flux` |
+| `irsp_min_wavelength`, `irsp_max_wavelength` | float | IR spectral interval overlap in microns | `3.1`, `3.7` |
+| `irsp_min_resolution`, `irsp_max_resolution` | float | IR spectral resolution bounds in microns | `0`, `0.1` |
+| `spectra_min_wavelength`, `spectra_max_wavelength` | float | Spectroscopy interval overlap in angstroms | `4000`, `5000` |
+| `spectra_min_resolution`, `spectra_max_resolution`, `spectra_quality` | float, float, string | Stored spectroscopy resolution in angstroms and case-insensitive exact quality | `0`, `5`, `good` |
+| `pflx_filter`, `pflx_min_log_flux`, `pflx_max_log_flux` | string, float, float | Flux filter and inclusive log10 flux bounds (erg/s/cm²/angstrom) | `CN`, `-14`, `-12` |
+| `pmag_filter`, `pmag_min_magnitude`, `pmag_max_magnitude` | string, float, float | Magnitude filter and inclusive magnitude bounds | `V`, `6`, `8` |
+| `ppol_filter`, `ppol_min_polarization`, `ppol_max_polarization` | string, float, float | Polarimetry filter and inclusive polarization bounds in percent | `V`, `-2`, `5` |
+| `psto_filter` | string | Stokes filter name | `V` |
+| `lspn_filter`, `lspn_detector`, `lspn_data_quality` | string | Large-scale filter, detector, and quality | `Red`, `CCD`, `Good` |
+| `lspn_min_exposure`, `lspn_max_exposure` | float | Inclusive large-scale exposure bounds in seconds | `30`, `120` |
+| `nnsn_filter`, `nnsn_data_quality` | string | Near-nucleus filter and quality | `Red`, `Good` |
+| `nnsn_min_exposure`, `nnsn_max_exposure` | float | Inclusive near-nucleus exposure bounds in seconds | `30`, `120` |
+| `msnrdr_shower`, `msnvis_shower` | string | Case-insensitive exact radar or visual meteor shower name | `ORIONID`, `ORIONID` |
+| `msnrdr_min_total_count`, `msnrdr_max_total_count` | integer | Inclusive total radar meteor echo count bounds | `10`, `20` |
+| `{subnet}_min_frequency`, `{subnet}_max_frequency` | float | Inclusive stored radio center frequency bounds in MHz | `1600`, `1700` |
+| `{subnet}_min_bandwidth`, `{subnet}_max_bandwidth`, `{subnet}_data_type` | float, float, string | Inclusive stored radio bandwidth bounds in MHz and exact data type | `0`, `10`, `LINE` |
 | `ordering` | string | `date_obs`, `-date_obs`, `observer`, or `-observer` | `-date_obs` |
 | (none) | — | All observation endpoints require an associated archive file | — |
 
@@ -167,6 +187,57 @@ the ephemeris is the first position-matching row. The separate
 bounds and flags must match the same astrometry row on an `ASTR` or `ASTROM`
 subnet. RA bounds are in `[0, 360)` and wrap through zero when the minimum
 exceeds the maximum. Declination bounds are in `[-90, 90]`.
+Amateur filters require matching file subnets (`AMV`/`AMVIS`, `AMDR`, `AMPG`,
+or `AMSP`) and a metadata row satisfying all filters for that subnet. Different
+subnet filters combine with AND. Magnitude bounds exclude nonblank `mag_gt`
+flags; tail-only searches do not. Missing metadata does not match. Expanded
+metadata may be a different row when multiple metadata rows exist. Examples are
+illustrative; live MariaDB schema, flag distributions, and query plans remain
+to be verified.
+
+Infrared and spectroscopy filters use the same subnet and same-row rules.
+Wavelength bounds match inclusive overlap, requiring both stored endpoints to
+be present and ordered; a missing or inverted range never matches a wavelength
+search. Resolution bounds are inclusive and nonnegative. Stored spectroscopy
+resolution is derived from the archive's text-form `RESOL-SP`; confirm its
+normalization and the live database schema before relying on scientific
+comparisons. `IRPOL` has no distinct measurement fields in the current model,
+so no IRPOL-specific filter is proposed in this batch.
+
+Photometry and polarimetry filters require their corresponding `PFLX`, `PMAG`,
+`PPOL`, or `PSTO` subnet and one metadata row matching all filters for that
+subnet. Filter names are case-insensitive exact matches. Flux and magnitude
+bounds exclude rows with nonblank limit flags; filter-only searches include
+them. Missing values do not match a bound, and different subnet filters combine
+with AND. Polarization bounds accept signed values. The archive documentation
+and schema disagree on the magnitude limit symbol; all nonblank flags are
+excluded without interpreting their direction. Live flag values, units, schema
+and query plans remain to be verified.
+
+Large-scale and near-nucleus filters require the corresponding `LSPN` or
+`NNSN` subnet, and all filters for that subnet must match one metadata row.
+Filter names, detector, and stored quality values are case-insensitive exact
+matches. Exposure bounds are nonnegative, inclusive, and expressed in seconds;
+missing values do not match a bound. Different subnet filters combine with AND.
+The quality fields are discipline-specific labels, not a common ranking.
+Example values, live schema, and MariaDB query plans remain unverified.
+
+Meteor filters require the matching `MSNRDR` or `MSNVIS` subnet. Radar shower
+and count bounds must match one metadata row; missing counts do not match a
+bound. Counts are nonnegative integers and bounds are inclusive. Visual total
+count bounds are deferred: the schema describes `total_meteor_count` as either
+a count or observation duration, so its interpretation needs verification.
+Examples, live schema, and query plans remain unverified.
+
+For radio filters, `{subnet}` is one of `rscn`, `rsoc`, `rsoh`, `rsrdr`,
+`rssl`, or `rsuv`. All filters for a subnet must match one metadata row;
+different subnet filters combine with AND. Frequency bounds compare the
+stored center frequency, not an interval derived from bandwidth. Numeric
+bounds are inclusive and nonnegative; missing values do not match. Data type
+is a case-insensitive exact match. The repository schema labels center frequency
+and bandwidth as MHz, while the source FITS headers use Hz. The database import
+conversion and live values have **not** been verified; confirm normalization
+before interpreting results scientifically. Examples are illustrative.
 
 **Example Request:**
 

@@ -7,6 +7,129 @@ from django.test import SimpleTestCase
 
 
 class OpenAPIDocumentationTests(SimpleTestCase):
+    def test_radio_filters_are_in_get_and_evaluate_contracts(self):
+        spec = json.loads(self.client.get('/api/v1/openapi.json').content)
+        params = {
+            p['name'] for p in spec['paths']['/observations/']['get']['parameters']
+            if 'name' in p
+        }
+        schema = spec['paths']['/evaluate/']['post']['requestBody']['content']['application/json']['schema']
+        validator = jsonschema_rs.validator_for({**schema, 'components': spec['components']})
+        for prefix in ('rscn', 'rsoc', 'rsoh', 'rsrdr', 'rssl', 'rsuv'):
+            expected = {
+                f'{prefix}_min_frequency', f'{prefix}_max_frequency',
+                f'{prefix}_min_bandwidth', f'{prefix}_max_bandwidth', f'{prefix}_data_type',
+            }
+            with self.subTest(subnet=prefix):
+                self.assertTrue(expected <= params)
+                parameters = {
+                    name: 'line' if name.endswith('_data_type') else '10'
+                    for name in expected
+                }
+                self.assertTrue(validator.is_valid({'rule': 'GetObservations', 'parameters': parameters}))
+                self.assertFalse(validator.is_valid({
+                    'rule': 'GetObservations', 'parameters': {f'{prefix}_min_frequency': 'invalid'},
+                }))
+
+    def test_meteor_filters_are_in_get_and_evaluate_contracts(self):
+        spec = json.loads(self.client.get('/api/v1/openapi.json').content)
+        params = {
+            p['name'] for p in spec['paths']['/observations/']['get']['parameters']
+            if 'name' in p
+        }
+        expected = {'msnrdr_shower', 'msnrdr_min_total_count', 'msnrdr_max_total_count', 'msnvis_shower'}
+        self.assertTrue(expected <= params)
+        schema = spec['paths']['/evaluate/']['post']['requestBody']['content']['application/json']['schema']
+        validator = jsonschema_rs.validator_for({**schema, 'components': spec['components']})
+        self.assertTrue(validator.is_valid({
+            'rule': 'GetObservations',
+            'parameters': {'msnrdr_shower': 'ORIONID', 'msnrdr_min_total_count': '20'},
+        }))
+        self.assertTrue(validator.is_valid({
+            'rule': 'GetObservations', 'parameters': {'msnvis_shower': 'ORIONID'},
+        }))
+        self.assertFalse(validator.is_valid({
+            'rule': 'GetObservations', 'parameters': {'msnrdr_min_total_count': '1.5'},
+        }))
+
+    def test_imaging_filters_are_in_get_and_evaluate_contracts(self):
+        spec = json.loads(self.client.get('/api/v1/openapi.json').content)
+        params = {
+            p['name'] for p in spec['paths']['/observations/']['get']['parameters']
+            if 'name' in p
+        }
+        expected = {
+            'lspn_filter', 'lspn_detector', 'lspn_min_exposure',
+            'lspn_max_exposure', 'lspn_data_quality', 'nnsn_filter',
+            'nnsn_min_exposure', 'nnsn_max_exposure', 'nnsn_data_quality',
+        }
+        self.assertTrue(expected <= params)
+        schema = spec['paths']['/evaluate/']['post']['requestBody']['content']['application/json']['schema']
+        validator = jsonschema_rs.validator_for({**schema, 'components': spec['components']})
+        parameters = {name: '120' if 'exposure' in name else 'V' for name in expected}
+        self.assertTrue(validator.is_valid({'rule': 'GetObservations', 'parameters': parameters}))
+
+    def test_photometry_filters_are_in_get_and_evaluate_contracts(self):
+        spec = json.loads(self.client.get('/api/v1/openapi.json').content)
+        params = {
+            p['name'] for p in spec['paths']['/observations/']['get']['parameters']
+            if 'name' in p
+        }
+        expected = {
+            'pflx_filter', 'pflx_min_log_flux', 'pflx_max_log_flux',
+            'pmag_filter', 'pmag_min_magnitude', 'pmag_max_magnitude',
+            'ppol_filter', 'ppol_min_polarization', 'ppol_max_polarization',
+            'psto_filter',
+        }
+        self.assertTrue(expected <= params)
+        schema = spec['paths']['/evaluate/']['post']['requestBody']['content']['application/json']['schema']
+        validator = jsonschema_rs.validator_for({**schema, 'components': spec['components']})
+        parameters = {name: '-1' if '_min_' in name or '_max_' in name else 'V' for name in expected}
+        self.assertTrue(validator.is_valid({'rule': 'GetObservations', 'parameters': parameters}))
+
+    def test_spectral_and_infrared_filters_are_in_get_and_evaluate_contracts(self):
+        spec = json.loads(self.client.get('/api/v1/openapi.json').content)
+        params = {
+            p['name'] for p in spec['paths']['/observations/']['get']['parameters']
+            if 'name' in p
+        }
+        expected = {
+            'irim_filter', 'irph_type',
+            'irsp_min_wavelength', 'irsp_max_wavelength',
+            'irsp_min_resolution', 'irsp_max_resolution',
+            'spectra_min_wavelength', 'spectra_max_wavelength',
+            'spectra_min_resolution', 'spectra_max_resolution', 'spectra_quality',
+        }
+        self.assertTrue(expected <= params)
+        schema = spec['paths']['/evaluate/']['post']['requestBody']['content']['application/json']['schema']
+        validator = jsonschema_rs.validator_for({**schema, 'components': spec['components']})
+        for parameters in (
+            {'irsp_min_wavelength': '3.2', 'irsp_max_resolution': '0.1'},
+            {'spectra_min_wavelength': '4000', 'spectra_quality': 'good'},
+            {'irim_filter': 'K', 'irph_type': 'flux'},
+        ):
+            with self.subTest(parameters=parameters):
+                self.assertTrue(validator.is_valid({'rule': 'GetObservations', 'parameters': parameters}))
+
+    def test_amateur_filters_are_in_get_and_evaluate_contracts(self):
+        spec = json.loads(self.client.get('/api/v1/openapi.json').content)
+        params = {
+            p['name'] for p in spec['paths']['/observations/']['get']['parameters']
+            if 'name' in p
+        }
+        expected = {
+            'amvis_min_magnitude', 'amvis_max_magnitude',
+            'amvis_min_tail_length', 'amvis_max_tail_length',
+            'amdr_instrument', 'ampg_emulsion', 'amsp_instrument',
+        }
+        self.assertTrue(expected <= params)
+        schema = spec['paths']['/evaluate/']['post']['requestBody']['content']['application/json']['schema']
+        validator = jsonschema_rs.validator_for({**schema, 'components': spec['components']})
+        self.assertTrue(validator.is_valid({
+            'rule': 'GetObservations',
+            'parameters': {'amvis_min_magnitude': '6', 'amvis_max_tail_length': '10'},
+        }))
+
     def test_field_projection_contract_is_specific_to_each_resource(self):
         spec = json.loads(self.client.get('/api/v1/openapi.json').content)
         examples = (

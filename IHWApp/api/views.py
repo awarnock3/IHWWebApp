@@ -718,6 +718,30 @@ class ObservationListView(ObservationSelectionMixin, ListAPIView):
                 name.removeprefix('astrom_'): value
                 for name, value in values.items() if name.startswith('astrom_')
             },
+            amateur_filters={
+                name: value for name, value in values.items()
+                if name.startswith(('amvis_', 'amdr_', 'ampg_', 'amsp_'))
+            },
+            spectral_filters={
+                name: value for name, value in values.items()
+                if name.startswith(('irim_', 'irph_', 'irsp_', 'spectra_'))
+            },
+            photometry_filters={
+                name: value for name, value in values.items()
+                if name.startswith(('pflx_', 'pmag_', 'ppol_', 'psto_'))
+            },
+            imaging_filters={
+                name: value for name, value in values.items()
+                if name.startswith(('lspn_', 'nnsn_'))
+            },
+            meteor_filters={
+                name: value for name, value in values.items()
+                if name.startswith(('msnrdr_', 'msnvis_'))
+            },
+            radio_filters={
+                name: value for name, value in values.items()
+                if name.startswith(('rscn_', 'rsoc_', 'rsoh_', 'rsrdr_', 'rssl_', 'rsuv_'))
+            },
         ).order_by(values['ordering'])
 
 

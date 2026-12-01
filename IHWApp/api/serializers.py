@@ -55,6 +55,77 @@ class ObservationFilterSerializer(serializers.Serializer):
     astrom_max_magnitude = serializers.FloatField(required=False)
     astrom_acceptance = serializers.ChoiceField(required=False, choices=('A', 'D'))
     astrom_image_quality = serializers.CharField(required=False, max_length=1)
+    amvis_min_magnitude = serializers.FloatField(required=False)
+    amvis_max_magnitude = serializers.FloatField(required=False)
+    amvis_min_tail_length = serializers.FloatField(required=False, min_value=0)
+    amvis_max_tail_length = serializers.FloatField(required=False, min_value=0)
+    amdr_instrument = serializers.CharField(required=False, max_length=4)
+    ampg_emulsion = serializers.CharField(required=False, max_length=14)
+    amsp_instrument = serializers.CharField(required=False, max_length=4)
+    irim_filter = serializers.CharField(required=False, max_length=10)
+    irph_type = serializers.CharField(required=False, max_length=12)
+    irsp_min_wavelength = serializers.FloatField(required=False, min_value=0)
+    irsp_max_wavelength = serializers.FloatField(required=False, min_value=0)
+    irsp_min_resolution = serializers.FloatField(required=False, min_value=0)
+    irsp_max_resolution = serializers.FloatField(required=False, min_value=0)
+    spectra_min_wavelength = serializers.FloatField(required=False, min_value=0)
+    spectra_max_wavelength = serializers.FloatField(required=False, min_value=0)
+    spectra_min_resolution = serializers.FloatField(required=False, min_value=0)
+    spectra_max_resolution = serializers.FloatField(required=False, min_value=0)
+    spectra_quality = serializers.CharField(required=False, max_length=10)
+    pflx_filter = serializers.CharField(required=False, max_length=10)
+    pflx_min_log_flux = serializers.FloatField(required=False)
+    pflx_max_log_flux = serializers.FloatField(required=False)
+    pmag_filter = serializers.CharField(required=False, max_length=4)
+    pmag_min_magnitude = serializers.FloatField(required=False)
+    pmag_max_magnitude = serializers.FloatField(required=False)
+    ppol_filter = serializers.CharField(required=False, max_length=4)
+    ppol_min_polarization = serializers.FloatField(required=False)
+    ppol_max_polarization = serializers.FloatField(required=False)
+    psto_filter = serializers.CharField(required=False, max_length=4)
+    lspn_filter = serializers.CharField(required=False, max_length=25)
+    lspn_detector = serializers.CharField(required=False, max_length=32)
+    lspn_min_exposure = serializers.FloatField(required=False, min_value=0)
+    lspn_max_exposure = serializers.FloatField(required=False, min_value=0)
+    lspn_data_quality = serializers.CharField(required=False, max_length=20)
+    nnsn_filter = serializers.CharField(required=False, max_length=25)
+    nnsn_min_exposure = serializers.FloatField(required=False, min_value=0)
+    nnsn_max_exposure = serializers.FloatField(required=False, min_value=0)
+    nnsn_data_quality = serializers.CharField(required=False, max_length=10)
+    msnrdr_shower = serializers.CharField(required=False, max_length=20)
+    msnrdr_min_total_count = serializers.IntegerField(required=False, min_value=0)
+    msnrdr_max_total_count = serializers.IntegerField(required=False, min_value=0)
+    msnvis_shower = serializers.CharField(required=False, max_length=20)
+    rscn_min_frequency = serializers.FloatField(required=False, min_value=0)
+    rscn_max_frequency = serializers.FloatField(required=False, min_value=0)
+    rscn_min_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rscn_max_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rscn_data_type = serializers.CharField(required=False, max_length=10)
+    rsoc_min_frequency = serializers.FloatField(required=False, min_value=0)
+    rsoc_max_frequency = serializers.FloatField(required=False, min_value=0)
+    rsoc_min_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rsoc_max_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rsoc_data_type = serializers.CharField(required=False, max_length=10)
+    rsoh_min_frequency = serializers.FloatField(required=False, min_value=0)
+    rsoh_max_frequency = serializers.FloatField(required=False, min_value=0)
+    rsoh_min_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rsoh_max_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rsoh_data_type = serializers.CharField(required=False, max_length=10)
+    rsrdr_min_frequency = serializers.FloatField(required=False, min_value=0)
+    rsrdr_max_frequency = serializers.FloatField(required=False, min_value=0)
+    rsrdr_min_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rsrdr_max_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rsrdr_data_type = serializers.CharField(required=False, max_length=10)
+    rssl_min_frequency = serializers.FloatField(required=False, min_value=0)
+    rssl_max_frequency = serializers.FloatField(required=False, min_value=0)
+    rssl_min_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rssl_max_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rssl_data_type = serializers.CharField(required=False, max_length=10)
+    rsuv_min_frequency = serializers.FloatField(required=False, min_value=0)
+    rsuv_max_frequency = serializers.FloatField(required=False, min_value=0)
+    rsuv_min_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rsuv_max_bandwidth = serializers.FloatField(required=False, min_value=0)
+    rsuv_data_type = serializers.CharField(required=False, max_length=10)
 
     def to_internal_value(self, data):
         for field in ('start_date', 'end_date'):
@@ -79,6 +150,17 @@ class ObservationFilterSerializer(serializers.Serializer):
             'min_ra', 'max_ra', 'min_decl', 'max_decl',
             'astrom_min_ra', 'astrom_max_ra', 'astrom_min_decl', 'astrom_max_decl',
             'astrom_min_magnitude', 'astrom_max_magnitude',
+            'amvis_min_magnitude', 'amvis_max_magnitude',
+            'amvis_min_tail_length', 'amvis_max_tail_length',
+            'irsp_min_wavelength', 'irsp_max_wavelength',
+            'irsp_min_resolution', 'irsp_max_resolution',
+            'spectra_min_wavelength', 'spectra_max_wavelength',
+            'spectra_min_resolution', 'spectra_max_resolution',
+            'pflx_min_log_flux', 'pflx_max_log_flux',
+            'pmag_min_magnitude', 'pmag_max_magnitude',
+            'ppol_min_polarization', 'ppol_max_polarization',
+            'lspn_min_exposure', 'lspn_max_exposure',
+            'nnsn_min_exposure', 'nnsn_max_exposure',
         ):
             if field in attrs and not math.isfinite(attrs[field]):
                 raise serializers.ValidationError({field: 'Must be a finite number.'})
@@ -88,9 +170,30 @@ class ObservationFilterSerializer(serializers.Serializer):
         for minimum, maximum in (
             ('min_decl', 'max_decl'), ('astrom_min_decl', 'astrom_max_decl'),
             ('astrom_min_magnitude', 'astrom_max_magnitude'),
+            ('amvis_min_magnitude', 'amvis_max_magnitude'),
+            ('amvis_min_tail_length', 'amvis_max_tail_length'),
+            ('irsp_min_wavelength', 'irsp_max_wavelength'),
+            ('irsp_min_resolution', 'irsp_max_resolution'),
+            ('spectra_min_wavelength', 'spectra_max_wavelength'),
+            ('spectra_min_resolution', 'spectra_max_resolution'),
+            ('pflx_min_log_flux', 'pflx_max_log_flux'),
+            ('pmag_min_magnitude', 'pmag_max_magnitude'),
+            ('ppol_min_polarization', 'ppol_max_polarization'),
+            ('lspn_min_exposure', 'lspn_max_exposure'),
+            ('nnsn_min_exposure', 'nnsn_max_exposure'),
+            ('msnrdr_min_total_count', 'msnrdr_max_total_count'),
         ):
             if minimum in attrs and maximum in attrs and attrs[minimum] > attrs[maximum]:
                 raise serializers.ValidationError({maximum: f'Must be at least {minimum}.'})
+        for prefix in ('rscn', 'rsoc', 'rsoh', 'rsrdr', 'rssl', 'rsuv'):
+            for dimension in ('frequency', 'bandwidth'):
+                minimum = f'{prefix}_min_{dimension}'
+                maximum = f'{prefix}_max_{dimension}'
+                for field in (minimum, maximum):
+                    if field in attrs and not math.isfinite(attrs[field]):
+                        raise serializers.ValidationError({field: 'Must be a finite number.'})
+                if minimum in attrs and maximum in attrs and attrs[minimum] > attrs[maximum]:
+                    raise serializers.ValidationError({maximum: f'Must be at least {minimum}.'})
         start_date = attrs.get('start_date')
         end_date = attrs.get('end_date')
         if start_date is not None and end_date is not None and start_date > end_date:
