@@ -11,6 +11,8 @@ has a regression test.
 | B2 | Medium | same | Non-numeric `draw`, `start`, `length` or `order[0][column]`, and negative `start`, raised `ValueError` (HTTP 500). Now falls back to defaults. | `test_malformed_datatables_numbers_do_not_crash` |
 | B3 | Medium | `search/views.py` `FitsHeaderView`, `PdsLabelView` | `observation.has_file` is a plain method, so `not observation.has_file` tested a bound method (always truthy). The "no file" guard never ran, and a fileless observation raised `AttributeError` (HTTP 500) instead of 404. Now calls `has_file()`. | `test_observation_without_a_file_is_not_found` |
 | B4 | Low | `search/views.py` results JSON | Network, subnet and file-type badges were built with f-strings, so names containing `"` or `<` were emitted unescaped, despite the "safe escaping" comment. Now uses `format_html`. | `test_html_in_archive_names_is_escaped` |
+| B5 | Low | `core/templatetags/halley_tracker_embed.py` | When the `halley_tracker` package is not importable, the fallback notice was returned as a plain string from a `simple_tag`, so Django autoescaped it and every page showed literal `&lt;section ...&gt;` text. Now returned with `mark_safe`. | `test_unavailable_notice_is_rendered_as_markup_not_escaped_text` |
+| B6 | Low | `core/models.py` `IdxMetaCommon.get_absolute_url` | Reversed `observation-detail`, which does not exist (the route is `search:observation-detail`), so the method always raised `NoReverseMatch`. | `test_absolute_url_points_at_the_html_detail_page` |
 
 ## Open: decision for Archie
 
@@ -28,4 +30,5 @@ has a regression test.
 | N4 | `core/models.py` `SUBNET_TO_MODEL` | Maps 24 subnet codes; the schema notes say there are 28 subnets. A subnet with no entry returns no discipline metadata. Needs `SELECT id, subnet, subnet_name FROM ihw_subnet` from the live database. |
 | N5 | `search/views.py` results JSON | The branches for observations without a file are unreachable, because the base queryset requires `idxfileid`. Harmless dead code. |
 | N6 | `search/views.py` | Bare `except:` around the date and solar-distance column filters also swallows `KeyboardInterrupt`. Style only. |
-| N7 | `core/archive_utils.py` | 39% covered; not yet tested. |
+| N7 | `core/archive_utils.py` | `find_fits_header_file`, `find_pds_label_file` and `get_archive_status` are not used anywhere. The two finders check unconfined paths; `core/archive_files.py` replaced them. Now tested, but candidates for removal. |
+| N8 | `core/models.py` `format_metadata_value` | Float precision is chosen by substring match on the field name, so `'ra'` also matches `duration` and `integration_time`, and `'mag'` matches `image_*`. Those show 4 or 3 decimals instead of 2. Cosmetic. Also, `DecimalField` values are not floats and are shown unformatted. |
