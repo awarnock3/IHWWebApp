@@ -1,0 +1,31 @@
+# Bug Catalog
+
+Findings from the test-coverage and review pass (2026-12-08). Each fixed item
+has a regression test.
+
+## Fixed
+
+| # | Severity | Where | Problem | Test |
+|---|----------|-------|---------|------|
+| B1 | Medium | `search/views.py` `SearchResultsView.get_json_response` | DataTables sends `length=-1` for its "All" option; the negative slice raised `ValueError` (HTTP 500). | `test_length_minus_one_returns_all_rows` |
+| B2 | Medium | same | Non-numeric `draw`, `start`, `length` or `order[0][column]`, and negative `start`, raised `ValueError` (HTTP 500). Now falls back to defaults. | `test_malformed_datatables_numbers_do_not_crash` |
+| B3 | Medium | `search/views.py` `FitsHeaderView`, `PdsLabelView` | `observation.has_file` is a plain method, so `not observation.has_file` tested a bound method (always truthy). The "no file" guard never ran, and a fileless observation raised `AttributeError` (HTTP 500) instead of 404. Now calls `has_file()`. | `test_observation_without_a_file_is_not_found` |
+| B4 | Low | `search/views.py` results JSON | Network, subnet and file-type badges were built with f-strings, so names containing `"` or `<` were emitted unescaped, despite the "safe escaping" comment. Now uses `format_html`. | `test_html_in_archive_names_is_escaped` |
+
+## Open: decision for Archie
+
+| # | Where | Question |
+|---|-------|----------|
+| D1 | `search/views.py` `read_text_file` | The binary-file branch (hex preview) can never run: files are decoded with `errors='replace'` and the final fallback is latin-1, which accepts every byte. Binary files are therefore shown as garbled text. Detecting binary content (for example a NUL byte) would change how old latin-1 documents display, so the behaviour is left unchanged until Archie decides. |
+
+## Open: noted, not changed
+
+| # | Where | Note |
+|---|-------|------|
+| N1 | `templates/search/results.html:178` | `request.GET.observer` is placed inside a JavaScript string with `default` only. `\|escapejs` is the safe filter. Low risk, since quotes are already HTML-escaped. |
+| N2 | `docs/METADATA_MODEL_AUDIT.md` | Out of date. All 24 discipline models and the Lspn and Msnrdr models match `ihwdb2-schema-latest.sql` column for column. |
+| N3 | `core/models.py` vs schema | `idx_meta_common` lacks the `discipline` and `filename` columns and has an extra `network_id`. `ihw_files` lacks `network_id`, `network` and `subnet`. Seven tables have no model: `apx_am_obs_site`, `apx_ihw_country`, `apx_msn_counts`, `apx_msn_obscodes`, `apx_msnvis_observers`, `apx_msnvis_sites`, `apx_pflx_notes`. May be deliberate. |
+| N4 | `core/models.py` `SUBNET_TO_MODEL` | Maps 24 subnet codes; the schema notes say there are 28 subnets. A subnet with no entry returns no discipline metadata. Needs `SELECT id, subnet, subnet_name FROM ihw_subnet` from the live database. |
+| N5 | `search/views.py` results JSON | The branches for observations without a file are unreachable, because the base queryset requires `idxfileid`. Harmless dead code. |
+| N6 | `search/views.py` | Bare `except:` around the date and solar-distance column filters also swallows `KeyboardInterrupt`. Style only. |
+| N7 | `core/archive_utils.py` | 39% covered; not yet tested. |
