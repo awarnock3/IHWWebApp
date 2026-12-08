@@ -13,6 +13,7 @@ from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.apps import apps
 from django.core.cache import cache
@@ -139,7 +140,7 @@ def normalise(value):
     return value
 
 
-class APIIntegrationTests(TransactionTestCase):
+class MockArchiveTestCase(TransactionTestCase):
     models = tuple(apps.get_app_config('core').get_models())
 
     @classmethod
@@ -219,8 +220,11 @@ class APIIntegrationTests(TransactionTestCase):
         (record_directory / f'{SIDECAR_CODE}.lbl').write_text(PDS_LABEL, encoding='ascii')
         return override_settings(IHW_ARCHIVE_ROOT=root.name)
 
-    # -- doctypes ----------------------------------------------------------
 
+
+
+class APIIntegrationTests(MockArchiveTestCase):
+    # -- doctypes ----------------------------------------------------------
     def test_doctype_table_covers_every_discipline_metadata_model(self):
         discipline_tables = {
             model for model in self.models
@@ -476,3 +480,71 @@ class APIIntegrationTests(TransactionTestCase):
         cache.clear()
         by_date = self.client.get(self.url('/stats/by-date/'), HTTP_HOST='localhost').json()
         self.assertEqual(sum(row['observation_count'] for row in by_date['data']), total)
+
+
+class APIValidationAndFailureTests(MockArchiveTestCase):
+    """Invalid-range, odd-input and read-failure paths, on the same mock archive."""
+
+    def get(self, path, **headers):
+        cache.clear()
+        return self.client.get(self.url(path), HTTP_HOST='localhost', **headers)
+
+    def test_non_finite_numbers_are_rejected(self):
+        for query in (
+            'lspn_min_exposure=nan', 'nnsn_max_exposure=inf', 'irsp_min_wavelength=nan',
+            'pmag_max_magnitude=inf', 'rscn_min_frequency=nan', 'min_solar_distance=nan',
+        ):
+            with self.subTest(query=query):
+                response = self.get(f'/observations/?{query}')
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()['error']['status'], 400)
+
+    def test_inverted_ranges_are_rejected(self):
+        for query, field in (
+            ('start_date=1986-01-01&end_date=1985-01-01', 'end_date'),
+            ('min_solar_distance=3&max_solar_distance=1', 'max_solar_distance'),
+            ('irsp_min_wavelength=5&irsp_max_wavelength=1', 'irsp_max_wavelength'),
+        ):
+            with self.subTest(query=query):
+                response = self.get(f'/observations/?{query}')
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, json.dumps(response.json()))
+
+    def test_subnet_filter_with_characters_the_database_cannot_store_matches_nothing(self):
+        response = self.get('/observations/?subnet=%F0%9F%98%80')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 0)
+
+    def test_duplicate_metadata_rows_are_reported_not_hidden(self):
+        observation = self.observations['AMV']
+        IdxMetaAmvis.objects.create(meta_common=observation, magnitude=Decimal('6.0'))
+        cache.clear()
+        with self.assertRaises(IdxMetaAmvis.MultipleObjectsReturned):
+            self.client.get(self.url('/observations/?expand=metadata&limit=100'), HTTP_HOST='localhost')
+
+    def test_unreadable_sidecars_are_reported_as_archive_unavailable(self):
+        class Unreadable:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, *args):
+                raise OSError('denied')
+
+        pk = self.observations[SIDECAR_CODE].pk
+        with self.archive_root():
+            for path, name in (('fits-header', 'x.fit'), ('pds-label', 'x.lbl')):
+                with self.subTest(path=path):
+                    with patch('api.views.open_archive_sidecar', return_value=('available', Unreadable(), name)):
+                        response = self.get(f'/observations/{pk}/{path}/')
+                    self.assertEqual(response.status_code, 503)
+                    self.assertEqual(response.json()['error']['code'], 'archive_unavailable')
+
+    def test_malformed_fits_header_is_reported_as_archive_unavailable(self):
+        pk = self.observations[SIDECAR_CODE].pk
+        with self.archive_root():
+            with patch('api.views.read_fits_header_stream', side_effect=ValueError('bad')):
+                response = self.get(f'/observations/{pk}/fits-header/')
+        self.assertEqual(response.status_code, 503)
