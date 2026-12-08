@@ -8,6 +8,7 @@ from django.conf import settings
 from django.db.models import Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect
+from django.utils.html import format_html
 from django.urls import reverse
 from core.models import IdxMetaCommon, IhwFiles, IhwFileFilepath, IhwFilepath
 from core.observation_queries import get_observation_queryset
@@ -157,12 +158,19 @@ class SearchResultsView(ListView):
             return self.get_json_response()
         return super().get(request, *args, **kwargs)
     
+    def get_int_param(self, name, default):
+        """Read an integer query parameter, falling back to default if malformed."""
+        try:
+            return int(self.request.GET.get(name, default))
+        except (TypeError, ValueError):
+            return default
+
     def get_json_response(self):
         """Return DataTables-compatible JSON response"""
         # DataTables parameters
-        draw = int(self.request.GET.get('draw', 1))
-        start = int(self.request.GET.get('start', 0))
-        length = int(self.request.GET.get('length', 50))
+        draw = self.get_int_param('draw', 1)
+        start = max(self.get_int_param('start', 0), 0)
+        length = self.get_int_param('length', 50)
         search_value = self.request.GET.get('search[value]', '')
         
         # Get base queryset
@@ -224,7 +232,7 @@ class SearchResultsView(ListView):
         records_filtered = queryset.count()
         
         # Apply ordering
-        order_column = int(self.request.GET.get('order[0][column]', 0))
+        order_column = self.get_int_param('order[0][column]', 0)
         order_dir = self.request.GET.get('order[0][dir]', 'desc')
         
         order_fields = {
@@ -242,8 +250,8 @@ class SearchResultsView(ListView):
                 order_field = '-' + order_field
             queryset = queryset.order_by(order_field)
         
-        # Pagination
-        observations = queryset[start:start + length]
+        # Pagination (DataTables sends length=-1 for its "All" option)
+        observations = queryset[start:] if length < 0 else queryset[start:start + length]
         
         # Build data array
         data = []
@@ -263,16 +271,23 @@ class SearchResultsView(ListView):
                 solar_dist_raw = None
             
             # Network and subnet badges (server-side rendering with safe escaping)
-            network_badge = f'<span class="badge bg-primary" aria-label="Network: {obs.network.name}" title="{obs.network.name}">{obs.network.discipline}</span>'
+            network_badge = format_html(
+                '<span class="badge bg-primary" aria-label="Network: {}" title="{}">{}</span>',
+                obs.network.name, obs.network.name, obs.network.discipline,
+            )
             
             if obs.idxfileid and obs.idxfileid.subnet:
-                subnet_badge = f'<span class="badge bg-secondary ms-1" aria-label="Subnet: {obs.idxfileid.subnet.subnet_name or obs.idxfileid.subnet.subnet}" title="{obs.idxfileid.subnet.subnet_name or obs.idxfileid.subnet.subnet}">{obs.idxfileid.subnet.subnet}</span>'
+                subnet_label = obs.idxfileid.subnet.subnet_name or obs.idxfileid.subnet.subnet
+                subnet_badge = format_html(
+                    '<span class="badge bg-secondary ms-1" aria-label="Subnet: {}" title="{}">{}</span>',
+                    subnet_label, subnet_label, obs.idxfileid.subnet.subnet,
+                )
             else:
                 subnet_badge = '<span class="text-muted">—</span>'
             
             # File type badge
             if obs.idxfileid:
-                file_type_badge = f'<span class="badge bg-info">{obs.idxfileid.type}</span>'
+                file_type_badge = format_html('<span class="badge bg-info">{}</span>', obs.idxfileid.type)
                 filename = obs.idxfileid.filename
             else:
                 file_type_badge = '<span class="text-muted">—</span>'
@@ -395,7 +410,7 @@ class FitsHeaderView(TemplateView):
         except IdxMetaCommon.DoesNotExist:
             raise Http404("Observation not found")
         
-        if not observation.has_file:
+        if not observation.has_file():
             raise Http404("No file associated with this observation")
         
         # Find FITS header file (.fit, .fits, or .hdr)
@@ -439,7 +454,7 @@ class PdsLabelView(TemplateView):
         except IdxMetaCommon.DoesNotExist:
             raise Http404("Observation not found")
         
-        if not observation.has_file:
+        if not observation.has_file():
             raise Http404("No file associated with this observation")
         
         # Find PDS label file

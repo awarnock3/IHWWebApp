@@ -213,7 +213,7 @@ class IdxMetaCommon(models.Model):
         return f"{self.date_obs.strftime('%Y-%m-%d %H:%M')} - {self.network.discipline} - {self.observer}"
 
     def get_absolute_url(self):
-        return reverse('observation-detail', kwargs={'pk': self.pk})
+        return reverse('search:observation-detail', kwargs={'pk': self.pk})
 
     def get_ephemeris(self):
         """Get ephemeris data for this observation date"""
